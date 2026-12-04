@@ -14,7 +14,8 @@
     listening: ["Đang nghe", "MILO đang lắng nghe"],
     thinking: ["Đang suy nghĩ", "MILO đang nghĩ câu trả lời"],
     speaking: ["Đang nói", "MILO đang trò chuyện"],
-    happy: ["Vui vẻ", "MILO rất vui khi gặp bạn"]
+    happy: ["Vui vẻ", "MILO rất vui khi gặp bạn"],
+    sad: ["Đang dỗi", "MILO đang chờ bạn trả lời"]
   };
 
   function setState(state) {

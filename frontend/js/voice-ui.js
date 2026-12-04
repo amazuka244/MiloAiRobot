@@ -1,6 +1,7 @@
 // MILO G2/G3 wiring: connects MiloVoice (mic) + MiloAI (backend) to the UI.
 import { MiloVoice } from './voice.js';
 import { MiloAI } from './ai-client.js';
+import { MiloNudge } from './nudge.js';
 
 const $ = (id) => document.getElementById(id);
 const ai = new MiloAI();
@@ -13,7 +14,10 @@ function currentActivity() {
   const el = document.querySelector('.activity.active');
   return el ? el.dataset.activity : 'chat';
 }
-function speak(text, mood) {
+const nudge = new MiloNudge((line) => speak(line.text, line.mood, true));
+window.MiloNudgeCancel = () => nudge.cancel();
+
+function speak(text, mood, fromNudge = false) {
   const miloText = $('miloText');
   if (miloText) miloText.textContent = text;
   const avatar = $('avatar');
@@ -27,9 +31,13 @@ function speak(text, mood) {
     u.onend = () => { if (avatar) avatar.dataset.state = 'happy'; };
     window.speechSynthesis.speak(u);
   }
+  // If MILO asked something and the child stays silent, MILO will ask
+  // again - playfully clingy, max 2 times (see nudge.js).
+  if (!fromNudge && (text.includes('?') || text.includes('nhỉ'))) nudge.arm();
 }
 
 async function handleChildSpeech(text) {
+  nudge.cancel();
   $('transcript').textContent = `Trẻ nói: “${text}”`;
   const avatar = $('avatar');
   if (avatar) avatar.dataset.state = 'thinking';
@@ -47,7 +55,7 @@ window.MiloHandleSpeech = handleChildSpeech;
 
 const voice = new MiloVoice({
   onTranscript: handleChildSpeech,
-  onInterim: (t) => { $('transcript').textContent = `Đang nghe: “${t}…”`; const a = $('avatar'); if (a) a.dataset.state = 'listening'; },
+  onInterim: (t) => { nudge.cancel(); $('transcript').textContent = `Đang nghe: “${t}…”`; const a = $('avatar'); if (a) a.dataset.state = 'listening'; },
   onLevel: (v) => { $('micLevel').value = Math.round(v * 100); },
   onState: (t) => { $('micState').textContent = t; },
 });
@@ -61,12 +69,17 @@ $('micStartBtn').addEventListener('click', async () => {
   }
 });
 $('micStopBtn').addEventListener('click', () => {
+  nudge.cancel();
   voice.stop();
   $('micStartBtn').disabled = false; $('micStopBtn').disabled = true;
 });
 $('langViBtn').addEventListener('click', () => { voice.setLang('vi-VN'); $('micLangLabel').textContent = 'Tiếng Việt'; });
 $('langEnBtn').addEventListener('click', () => { voice.setLang('en-US'); $('micLangLabel').textContent = 'English'; });
 window.addEventListener('beforeunload', () => voice.stop());
+// Camera greeting also counts as MILO asking: arm the nudge timer, and
+// cancel it if the child walks away (presence lost).
+window.addEventListener('milo:camera-greeting', () => nudge.arm());
+window.addEventListener('milo:camera-presence', (e) => { if (!e.detail || e.detail.count === 0) nudge.cancel(); });
 
 ai.loadStatus().then((s) => {
   const el = $('aiStatus');
