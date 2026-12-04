@@ -137,6 +137,13 @@
           </div>
         </section>
 
+        <section class="panel settings-panel">
+          <div class="panel-title"><div><span class="eyebrow">CÀI ĐẶT AI · API KEY</span><h2>Chọn bộ não cho MILO</h2></div><span class="panel-icon">⚙</span></div>
+          <p class="muted">Dán API key của nhà cung cấp bạn có — ChatGPT, Muse, Gemini, Claude hoặc endpoint tuỳ chỉnh. Key chỉ lưu trên máy này (file .env của server), không nằm trong trình duyệt, không gửi đi đâu khác.</p>
+          <p id="activeProvider" class="tiny-note">Đang kiểm tra…</p>
+          <div id="providerList"></div>
+        </section>
+
         <section class="panel brain-panel">
           <div class="panel-title"><div><span class="eyebrow">MILO BRAIN · TỰ HỌC</span><h2>Não của MILO</h2></div><span class="panel-icon">✿</span></div>
           <p class="muted">MILO tự học từ cuộc trò chuyện: tên, tuổi, sở thích và tính cách của từng bé — lưu ngay trên máy này, không gửi đi đâu.</p>
@@ -166,5 +173,6 @@
   <script type="module" src="js/camera.js"></script>
   <script type="module" src="js/voice-ui.js"></script>
   <script type="module" src="js/robot3d.js"></script>
+  <script type="module" src="js/settings.js"></script>
 </body>
 </html>

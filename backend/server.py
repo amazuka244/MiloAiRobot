@@ -36,20 +36,49 @@ META_BASE_URL = os.environ.get("MILO_META_BASE_URL", "https://api.meta.ai/v1")
 META_MODEL = os.environ.get("MILO_META_MODEL", "muse-spark-1.3")  # or muse-wonder-1.0
 
 
+GEMINI_MODEL = os.environ.get("MILO_GEMINI_MODEL", "gemini-2.0-flash")
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+ANTHROPIC_MODEL = os.environ.get("MILO_ANTHROPIC_MODEL", "claude-sonnet-4-5")
+
+# Every AI provider MILO can use. Keys live only on the server (.env file
+# or the Settings panel in the UI, which writes the same .env file).
+PROVIDER_KEYS = {
+    "meta": "MODEL_API_KEY",          # Muse (Meta Model API)
+    "openai": "OPENAI_API_KEY",       # ChatGPT models
+    "gemini": "GEMINI_API_KEY",       # Google Gemini
+    "anthropic": "ANTHROPIC_API_KEY", # Claude
+    "custom": "MILO_CUSTOM_API_KEY",  # any OpenAI-compatible endpoint
+}
+PROVIDER_MODELS = {}
+
+
+def _provider_configured(name):
+    if name == "custom":
+        return bool(os.environ.get("MILO_CUSTOM_API_KEY", "").strip()
+                    and os.environ.get("MILO_CUSTOM_BASE_URL", "").strip())
+    env = PROVIDER_KEYS.get(name)
+    return bool(env and os.environ.get(env, "").strip())
+
+
 def _provider():
-    """Pick the AI provider. Explicit MILO_AI_PROVIDER wins; otherwise a
-    Meta key (MODEL_API_KEY) beats an OpenAI key, because the family asked
-    for Muse as MILO's brain first."""
+    """Pick the AI provider. Explicit MILO_AI_PROVIDER wins; otherwise
+    auto-detect in priority order: meta (Muse) > openai (ChatGPT) >
+    gemini > anthropic > custom > offline fallback brain."""
     forced = os.environ.get("MILO_AI_PROVIDER", "").strip().lower()
-    if forced == "meta" and os.environ.get("MODEL_API_KEY", "").strip():
-        return "meta"
-    if forced == "openai" and _api_key():
-        return "openai"
-    if os.environ.get("MODEL_API_KEY", "").strip():
-        return "meta"
-    if _api_key():
-        return "openai"
+    if forced in PROVIDER_KEYS and _provider_configured(forced):
+        return forced
+    for name in ("meta", "openai", "gemini", "anthropic", "custom"):
+        if _provider_configured(name):
+            return name
     return "offline"
+
+
+def _provider_model(name):
+    return {
+        "meta": META_MODEL, "openai": CHAT_MODEL, "gemini": GEMINI_MODEL,
+        "anthropic": ANTHROPIC_MODEL,
+        "custom": os.environ.get("MILO_CUSTOM_MODEL", ""),
+    }.get(name)
 
 
 def _load_env_file():
@@ -83,21 +112,23 @@ def _openai_post(path, payload, timeout=30):
         return json.loads(resp.read().decode("utf-8"))
 
 
-def _meta_post(path, payload, timeout=30):
+def _bearer_post(base_url, key, path, payload, timeout=30, extra_headers=None):
+    headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
+    if extra_headers:
+        headers.update(extra_headers)
     req = urllib.request.Request(
-        META_BASE_URL.rstrip("/") + path,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Authorization": "Bearer " + os.environ.get("MODEL_API_KEY", "").strip(),
-            "Content-Type": "application/json",
-        },
-        method="POST",
-    )
+        base_url.rstrip("/") + path,
+        data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def chat_with_meta(message, child, activity, history):
+def _meta_post(path, payload, timeout=30):
+    return _bearer_post(META_BASE_URL, os.environ.get("MODEL_API_KEY", "").strip(),
+                        path, payload, timeout)
+
+
+def _messages_for(message, child, activity, history):
     messages = [{"role": "system", "content": _system_with_memory(child)}]
     for turn in (history or [])[-10:]:
         role = turn.get("role")
@@ -108,8 +139,83 @@ def chat_with_meta(message, child, activity, history):
         "role": "user",
         "content": f"[child profile: {child}; current activity mode: {activity}] {message}",
     })
+    return messages
+
+
+def _openai_style_chat(base_url, key, model, message, child, activity, history,
+                       max_tokens=300):
+    data = _bearer_post(base_url, key, "/chat/completions", {
+        "model": model, "messages": _messages_for(message, child, activity, history),
+        "max_tokens": max_tokens, "temperature": 0.7,
+    })
+    return data["choices"][0]["message"]["content"].strip()
+
+
+def chat_with_gemini(message, child, activity, history):
+    return _openai_style_chat(GEMINI_BASE_URL,
+                              os.environ.get("GEMINI_API_KEY", "").strip(),
+                              GEMINI_MODEL, message, child, activity, history)
+
+
+def chat_with_custom(message, child, activity, history):
+    return _openai_style_chat(os.environ.get("MILO_CUSTOM_BASE_URL", "").strip(),
+                              os.environ.get("MILO_CUSTOM_API_KEY", "").strip(),
+                              os.environ.get("MILO_CUSTOM_MODEL", "").strip(),
+                              message, child, activity, history)
+
+
+def chat_with_anthropic(message, child, activity, history):
+    messages = [m for m in _messages_for(message, child, activity, history)
+                if m["role"] != "system"]
+    req = urllib.request.Request(
+        "https://api.anthropic.com/v1/messages",
+        data=json.dumps({
+            "model": ANTHROPIC_MODEL, "max_tokens": 300,
+            "system": _system_with_memory(child), "messages": messages,
+        }).encode("utf-8"),
+        headers={
+            "x-api-key": os.environ.get("ANTHROPIC_API_KEY", "").strip(),
+            "anthropic-version": "2023-06-01",
+            "Content-Type": "application/json",
+        }, method="POST")
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return "".join(b.get("text", "") for b in data.get("content", [])
+                   if b.get("type") == "text").strip()
+
+
+CHAT_FUNCTIONS = {}
+
+
+def _settings_status():
+    out = {}
+    for name, env in PROVIDER_KEYS.items():
+        val = os.environ.get(env, "").strip()
+        out[name] = {"configured": _provider_configured(name),
+                     "masked": ("••••" + val[-4:]) if len(val) >= 4 else bool(val)}
+    return out
+
+
+def _save_env_value(key, value):
+    """Write one key into the project .env file and the live environment.
+    Empty value removes the key. Keys never leave this machine."""
+    env_path = PROJECT_ROOT / ".env"
+    lines = []
+    if env_path.exists():
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+    lines = [ln for ln in lines if not ln.strip().startswith(key + "=")]
+    if value:
+        lines.append(f"{key}={value}")
+        os.environ[key] = value
+    else:
+        os.environ.pop(key, None)
+    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def chat_with_meta(message, child, activity, history):
     data = _meta_post("/chat/completions", {
-        "model": META_MODEL, "messages": messages,
+        "model": META_MODEL,
+        "messages": _messages_for(message, child, activity, history),
         "max_tokens": 300, "reasoning_effort": "low",
     })
     return data["choices"][0]["message"]["content"].strip()
@@ -125,21 +231,19 @@ def _system_with_memory(child):
 
 
 def chat_with_openai(message, child, activity, history):
-    messages = [{"role": "system", "content": _system_with_memory(child)}]
-    for turn in (history or [])[-10:]:
-        role = turn.get("role")
-        content = turn.get("content", "")
-        if role in ("user", "assistant") and content:
-            messages.append({"role": role, "content": content})
-    messages.append({
-        "role": "user",
-        "content": f"[child profile: {child}; current activity mode: {activity}] {message}",
-    })
     data = _openai_post("/v1/chat/completions", {
-        "model": CHAT_MODEL, "messages": messages,
+        "model": CHAT_MODEL,
+        "messages": _messages_for(message, child, activity, history),
         "max_tokens": 220, "temperature": 0.7,
     })
     return data["choices"][0]["message"]["content"].strip()
+
+
+CHAT_FUNCTIONS.update({
+    "meta": chat_with_meta, "openai": chat_with_openai,
+    "gemini": chat_with_gemini, "anthropic": chat_with_anthropic,
+    "custom": chat_with_custom,
+})
 
 
 class MiloHandler(SimpleHTTPRequestHandler):
@@ -181,8 +285,8 @@ class MiloHandler(SimpleHTTPRequestHandler):
                 "ai_configured": provider != "offline",
                 "ai_provider": provider,
                 "ai_mode": provider if provider != "offline" else "offline-fallback",
-                "chat_model": (META_MODEL if provider == "meta"
-                               else CHAT_MODEL if provider == "openai" else None),
+                "chat_model": _provider_model(provider),
+                "providers": _settings_status(),
                 "realtime_available": bool(_api_key()),
                 "stages": {"G0": True, "G1": True, "G1.5-camera": True,
                            "G2-mic": True, "G3-ai": True},
@@ -199,6 +303,24 @@ class MiloHandler(SimpleHTTPRequestHandler):
         return self._send_json({"ok": False, "error": "Not found"}, status=404)
 
     def do_POST(self):
+        if self.path == "/api/settings":
+            payload = self._read_json()
+            provider = str(payload.get("provider", "")).strip().lower()
+            if provider not in PROVIDER_KEYS:
+                return self._send_json({"ok": False, "error": "Unknown provider"}, status=400)
+            if "key" in payload:
+                _save_env_value(PROVIDER_KEYS[provider],
+                                str(payload.get("key") or "").strip())
+            if provider == "custom":
+                for field, env in (("base_url", "MILO_CUSTOM_BASE_URL"),
+                                   ("model", "MILO_CUSTOM_MODEL")):
+                    if field in payload:
+                        _save_env_value(env, str(payload.get(field) or "").strip())
+            if "force" in payload:
+                _save_env_value("MILO_AI_PROVIDER",
+                                provider if payload.get("force") else "")
+            return self._send_json({"ok": True, "active_provider": _provider(),
+                                    "providers": _settings_status()})
         if self.path == "/api/chat":
             payload = self._read_json()
             message = str(payload.get("message", ""))[:1000]
@@ -213,10 +335,7 @@ class MiloHandler(SimpleHTTPRequestHandler):
             provider = _provider()
             if provider != "offline":
                 try:
-                    if provider == "meta":
-                        text = chat_with_meta(message, child, activity, history)
-                    else:
-                        text = chat_with_openai(message, child, activity, history)
+                    text = CHAT_FUNCTIONS[provider](message, child, activity, history)
                     try:
                         milo_memory.learn(child, "assistant", text)
                     except Exception:

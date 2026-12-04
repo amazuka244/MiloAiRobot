@@ -20,7 +20,14 @@ import sqlite3
 import time
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent.parent / "data" / "milo_brain.db"
+import os
+
+# Where the brain lives. Default: the project's data/ folder. Parents can
+# move it anywhere (another drive, a synced folder, a USB backup) by
+# setting MILO_DATA_DIR - MILO works fully offline either way.
+DB_PATH = Path(os.environ.get(
+    "MILO_DATA_DIR",
+    str(Path(__file__).resolve().parent.parent / "data"))) / "milo_brain.db"
 
 TOPIC_KEYWORDS = {
     "football": ["football", "soccer", "đá bóng", "bóng đá"],

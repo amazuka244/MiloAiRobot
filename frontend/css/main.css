@@ -22,3 +22,9 @@ button,input{font:inherit}.app-shell{max-width:1440px;margin:auto;padding:22px 3
 .robot3d-wrap{margin-top:14px;background:var(--card,#0e2233);border-radius:16px;padding:12px}
 #robot3d{height:340px;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#1b3a55,#0b1526)}
 #robot3d canvas{display:block}
+
+.provider-row{border-top:1px solid rgba(255,255,255,.08);padding:10px 0}
+.provider-head{display:flex;justify-content:space-between;align-items:center}
+.provider-badge{font-size:12px;opacity:.85}
+.provider-actions{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.provider-input{flex:1;min-width:140px;padding:7px 9px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;margin-top:6px}
