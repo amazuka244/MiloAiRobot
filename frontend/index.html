@@ -110,6 +110,8 @@
             <div><small>Trạng thái</small><b id="presenceState">Chưa quét</b></div>
             <div><small>PTZ</small><b id="ptzState">Chưa kiểm tra</b></div>
             <div><small>Ngữ cảnh</small><b id="contextState">—</b></div>
+            <div><small>Nhận diện</small><b id="ageState">—</b></div>
+            <div><small>Danh tính</small><b id="identityState">—</b></div>
           </div>
           <div class="ptz-controls">
             <label for="cameraZoom">Zoom (nếu webcam hỗ trợ)</label>
@@ -158,6 +160,15 @@
           </div>
         </section>
 
+        <section class="panel faces-panel">
+          <div class="panel-title"><div><span class="eyebrow">FACE ID · NHẬN DIỆN KHUÔN MẶT</span><h2>Hồ sơ khuôn mặt</h2></div><span class="panel-icon">☺</span></div>
+          <p class="muted">Dạy MILO nhận ra người thân: nhập tên, rồi bấm Chụp mẫu khi người đó đang đứng trước camera. MILO chỉ lưu một dãy số đặc trưng khuôn mặt ngay trên máy này (file data/faces.json) — không lưu ảnh, không gửi đi đâu, và xoá hồ sơ bất cứ lúc nào.</p>
+          <label class="input-label" for="faceNameInput">Tên người cần lưu (ví dụ: Bin, Bố, Mẹ, Ông, Bà)</label>
+          <div class="input-row"><input id="faceNameInput" type="text" maxlength="40" placeholder="Nhập tên…"><button id="faceEnrollBtn">📷 Chụp mẫu</button></div>
+          <p id="faceEnrollStatus" class="tiny-note">Cần bật camera trước; MILO chụp 5 mẫu trong vài giây — nhìn thẳng, rồi hơi nghiêng trái, nghiêng phải.</p>
+          <div id="faceProfileList" class="tiny-note">Đang đọc hồ sơ…</div>
+        </section>
+
         <section class="panel quick-panel">
           <div class="panel-title"><div><span class="eyebrow">QUICK TEST</span><h2>Thử nói chuyện</h2></div><span class="panel-icon">✎</span></div>
           <label class="input-label" for="testInput">Nhập câu để kiểm tra giao diện (gửi qua AI ở G3)</label>
@@ -176,6 +187,8 @@
   <script src="js/tts.js"></script>
   <script src="js/app.js"></script>
   <script type="module" src="js/camera.js"></script>
+  <script src="js/age.js"></script>
+  <script src="js/faceid.js"></script>
   <script type="module" src="js/voice-ui.js"></script>
   <script type="module" src="js/robot3d.js"></script>
   <script type="module" src="js/settings.js"></script>

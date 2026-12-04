@@ -7,6 +7,9 @@ a = Analysis(
     ["MILO.py"],
     pathex=["backend"],
     binaries=[],
+    # The whole frontend folder is bundled as-is, which includes
+    # frontend/models/ (face-api.js age-estimation weights) and
+    # frontend/js/age.js — no separate datas entry is needed for them.
     datas=[("frontend", "frontend")],
     # edge_tts powers /api/tts (neural voices); its submodules are loaded
     # dynamically, so collect them explicitly or the exe loses TTS.

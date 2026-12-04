@@ -41,10 +41,68 @@ import { analyzePose, analyzeObjects, BodyTracker } from './body.js';
     status.classList.toggle('off', !active);
   }
 
+  // Enrolled names that are family honorifics: identity beats age group
+  // for the form of address (an enrolled "Ông" is greeted respectfully
+  // by name, an enrolled "Bố"/"Mẹ" politely by name).
+  const ELDERLY_NAMES = new Set(['ông', 'bà', 'ông nội', 'bà nội', 'ông ngoại', 'bà ngoại', 'cụ']);
+  const PARENT_NAMES = new Set(['bố', 'ba', 'cha', 'mẹ', 'má', 'bác', 'cô', 'chú', 'dì']);
+
   function greet(count, inSchedule, goneMs) {
-    const who = count >= 2 ? 'hai bạn' : 'bạn';
+    const say = text => window.dispatchEvent(new CustomEvent('milo:camera-greeting', { detail: { text, count } }));
     const hour = new Date().getHours() + new Date().getMinutes() / 60;
     const awayLong = !isFinite(goneMs) || goneMs > 2 * 60 * 60 * 1000; // away 2h+ (or first time today)
+
+    // 1) A recognised person (face enrollment) is greeted BY NAME.
+    //    Only for a lone visitor; multi-face scenes stay with the
+    //    children's flow below.
+    const identity = (window.MiloIdentity && window.MiloIdentity.name) || null;
+    if (count === 1 && identity) {
+      const key = identity.trim().toLowerCase();
+      if (ELDERLY_NAMES.has(key)) {
+        say(`Cháu chào ${identity} ạ! ${identity} có muốn ngồi chơi cùng các cháu không ạ?`);
+        return;
+      }
+      if (PARENT_NAMES.has(key)) {
+        say(`Chào ${identity} ạ! MILO đang chơi cùng các bé ạ.`);
+        return;
+      }
+      // A recognised child: the usual situational lines, by name.
+      let line;
+      if (awayLong && hour >= 13.5 && hour < 18.5) {
+        line = `Hello ${identity}! Bạn đi học về rồi à? How was school today? Hôm nay ở trường có gì vui không?`;
+      } else if (awayLong && hour >= 5 && hour < 11) {
+        line = `Good morning! MILO chào ${identity}! Bạn ngủ dậy rồi à? Hôm nay bạn muốn làm gì nào?`;
+      } else if (awayLong && hour >= 18.5) {
+        line = `Hello ${identity}! MILO chờ bạn mãi! Kể MILO nghe hôm nay của bạn đi!`;
+      } else if (inSchedule) {
+        line = `Đến giờ trò chuyện rồi! MILO chào ${identity}. Hôm nay chúng mình nói chuyện gì nhỉ?`;
+      } else {
+        line = `Ồ, MILO thấy ${identity} rồi! Lại đây trò chuyện với MILO nào!`;
+      }
+      say(line);
+      return;
+    }
+
+    // 2) Age-group politeness: a LONE adult/elderly visitor gets a polite
+    //    greeting instead of the children's playful lines. Child, unknown
+    //    group, and any multi-face scene keep the normal behaviour below,
+    //    so the children's flow is never blocked.
+    const ageGroup = (window.MiloAge && window.MiloAge.group) || 'unknown';
+    if (count === 1 && ageGroup === 'adult') {
+      const lines = [
+        'Chào anh/chị! MILO đang chơi cùng các bé ạ.',
+        'Chào anh/chị ạ! MILO đang trò chuyện với các bé, anh/chị ngồi chơi cùng nhé!'
+      ];
+      say(lines[Math.floor(Math.random() * lines.length)]);
+      return;
+    }
+    if (count === 1 && ageGroup === 'elderly') {
+      say('Cháu chào ông/bà ạ! Ông/bà có muốn ngồi chơi cùng các cháu không ạ?');
+      return;
+    }
+
+    // 3) The original playful flow for the children / unknown guests.
+    const who = count >= 2 ? 'hai bạn' : 'bạn';
     let line;
     if (awayLong && hour >= 13.5 && hour < 18.5) {
       // Afternoon return - the classic 'back from school' moment.

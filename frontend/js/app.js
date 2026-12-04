@@ -58,15 +58,26 @@
     }
   }
 
+  function selectChild(child, silent) {
+    selectedChild = child;
+    document.querySelectorAll(".child-card").forEach(b => b.classList.toggle("selected", b.dataset.child === child));
+    const name = child === "child1" ? "Bé 1" : "Bé 2";
+    $("selectedNote").textContent = `Đang chọn hồ sơ ${name}`;
+    if (!silent) setReply(`Chào ${name}! MILO đã sẵn sàng chơi và học cùng bạn.`, "happy");
+  }
+
   document.querySelectorAll(".child-card").forEach(button => {
-    button.addEventListener("click", () => {
-      selectedChild = button.dataset.child;
-      document.querySelectorAll(".child-card").forEach(b => b.classList.toggle("selected", b === button));
-      const name = selectedChild === "child1" ? "Bé 1" : "Bé 2";
-      $("selectedNote").textContent = `Đang chọn hồ sơ ${name}`;
-      setReply(`Chào ${name}! MILO đã sẵn sàng chơi và học cùng bạn.`, "happy");
-    });
+    button.addEventListener("click", () => selectChild(button.dataset.child, false));
   });
+
+  // Face recognition (faceid.js) switches the active profile silently
+  // when it recognises one of the children; the manual cards above stay
+  // as the parent's fallback/override.
+  window.MiloSelectChild = (child, opts) => {
+    if (child !== "child1" && child !== "child2") return;
+    if (child === selectedChild) return;
+    selectChild(child, !!(opts && opts.silent));
+  };
 
   const activityReplies = {
     chat: "Mình muốn nghe một điều thật vui đã xảy ra với bạn hôm nay!",

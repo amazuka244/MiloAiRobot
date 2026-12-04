@@ -28,11 +28,14 @@ from pathlib import Path
 import asyncio
 import hashlib
 import json
+import math
 import os
 import threading
 import urllib.request
 import urllib.error
 import webbrowser
+from datetime import datetime
+from urllib.parse import unquote
 
 import sys
 
@@ -387,6 +390,58 @@ def synthesize_tts(text, lang):
     return None
 
 
+# ---------------------------------------------------------------------------
+# Face enrollment profiles (opt-in, parent-managed).
+#
+# The browser computes a 128-number face descriptor per enrolled person
+# and stores ONLY those numbers here, in faces.json inside the same data
+# folder as the brain (MILO_DATA_DIR / MILO_Data / data). No photos are
+# ever captured or stored, and the file never leaves this machine.
+# ---------------------------------------------------------------------------
+FACES_LOCK = threading.Lock()
+FACE_DESCRIPTOR_SIZE = 128
+
+
+def _faces_path():
+    if os.environ.get("MILO_DATA_DIR"):
+        base = Path(os.environ["MILO_DATA_DIR"])
+    elif FROZEN:
+        base = APP_ROOT / "MILO_Data"
+    else:
+        base = PROJECT_ROOT / "data"
+    base.mkdir(parents=True, exist_ok=True)
+    return base / "faces.json"
+
+
+def _valid_descriptor(desc):
+    return (isinstance(desc, list) and len(desc) == FACE_DESCRIPTOR_SIZE
+            and all(isinstance(x, (int, float)) and not isinstance(x, bool)
+                    and math.isfinite(x) for x in desc))
+
+
+def _load_faces():
+    try:
+        data = json.loads(_faces_path().read_text(encoding="utf-8"))
+        faces = data.get("faces", []) if isinstance(data, dict) else []
+    except Exception:
+        faces = []
+    out = []
+    for f in faces:
+        if (isinstance(f, dict) and isinstance(f.get("name"), str)
+                and f["name"].strip() and _valid_descriptor(f.get("descriptor"))):
+            out.append({"name": f["name"],
+                        "descriptor": [float(x) for x in f["descriptor"]],
+                        "created": f.get("created")})
+    return out
+
+
+def _save_faces(faces):
+    path = _faces_path()
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({"faces": faces}, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
+
 class MiloHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(FRONTEND_ROOT), **kwargs)
@@ -418,6 +473,10 @@ class MiloHandler(SimpleHTTPRequestHandler):
             return {}
 
     def do_GET(self):
+        if self.path == "/api/faces":
+            # The browser matcher needs the descriptors; the panel uses
+            # name + created. Everything stays on this machine.
+            return self._send_json({"ok": True, "faces": _load_faces()})
         if self.path.startswith("/api/memory/"):
             child = self.path.rsplit("/", 1)[-1]
             if child not in ("child1", "child2"):
@@ -442,6 +501,17 @@ class MiloHandler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_DELETE(self):
+        if self.path.startswith("/api/faces/"):
+            name = unquote(self.path[len("/api/faces/"):]).strip()
+            if not name:
+                return self._send_json({"ok": False, "error": "Missing name"}, status=400)
+            with FACES_LOCK:
+                faces = _load_faces()
+                kept = [f for f in faces if f["name"].lower() != name.lower()]
+                if len(kept) == len(faces):
+                    return self._send_json({"ok": False, "error": "Unknown face"}, status=404)
+                _save_faces(kept)
+            return self._send_json({"ok": True, "deleted": name})
         if self.path.startswith("/api/memory/"):
             child = self.path.rsplit("/", 1)[-1]
             if child not in ("child1", "child2"):
@@ -451,6 +521,22 @@ class MiloHandler(SimpleHTTPRequestHandler):
         return self._send_json({"ok": False, "error": "Not found"}, status=404)
 
     def do_POST(self):
+        if self.path == "/api/faces":
+            payload = self._read_json()
+            name = str(payload.get("name") or "").strip()
+            descriptor = payload.get("descriptor")
+            if not name or len(name) > 60:
+                return self._send_json({"ok": False, "error": "Invalid name"}, status=400)
+            if not _valid_descriptor(descriptor):
+                return self._send_json({"ok": False, "error": "Descriptor must be 128 numbers"}, status=400)
+            entry = {"name": name,
+                     "descriptor": [float(x) for x in descriptor],
+                     "created": datetime.now().isoformat(timespec="seconds")}
+            with FACES_LOCK:
+                faces = [f for f in _load_faces() if f["name"].lower() != name.lower()]
+                faces.append(entry)
+                _save_faces(faces)
+            return self._send_json({"ok": True, "face": entry})
         if self.path == "/api/settings":
             payload = self._read_json()
             provider = str(payload.get("provider", "")).strip().lower()

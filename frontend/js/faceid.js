@@ -1,0 +1,410 @@
+// MILO Face ID — opt-in face enrollment + recognition.
+//
+// Parents enroll a person (a child, Bố, Mẹ, Ông, Bà…) from the "Hồ sơ
+// khuôn mặt" panel: MILO captures a few samples from the live camera and
+// averages them into ONE 128-number face descriptor. Only that numeric
+// descriptor and the name are stored — in data/faces.json on this
+// machine, via the local server. NO photos are ever stored and nothing
+// leaves the machine; profiles can be deleted from the panel at any
+// time. Recognition runs locally in the browser (face-api.js): while
+// the camera is on, the primary face's descriptor is compared against
+// the enrolled profiles; a stable match lets MILO greet the person by
+// name and, for the two children, switch the active profile.
+//
+// Everything is best-effort: if the models fail to load or nobody is
+// enrolled, this module stays silent and the age-group / presence
+// behaviour is unchanged.
+(() => {
+  'use strict';
+
+  // ------------------------------------------------------------------
+  // Pure logic (no DOM) — exported for unit tests via module.exports.
+  // ------------------------------------------------------------------
+
+  const MATCH_THRESHOLD = 0.6; // face-api.js convention: < 0.6 = same person
+
+  function euclideanDistance(a, b) {
+    if (!a || !b || a.length !== b.length) return Infinity;
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) {
+      const d = a[i] - b[i];
+      sum += d * d;
+    }
+    return Math.sqrt(sum);
+  }
+
+  function averageDescriptors(list) {
+    const valid = (list || []).filter(d => d && d.length);
+    if (!valid.length) return null;
+    const size = valid[0].length;
+    const out = new Array(size).fill(0);
+    for (const d of valid) {
+      for (let i = 0; i < size; i++) out[i] += d[i] / valid.length;
+    }
+    return out;
+  }
+
+  // Best enrolled profile for a descriptor, or null when the closest
+  // profile is still at/above the threshold (unknown person).
+  function bestMatch(descriptor, profiles, threshold = MATCH_THRESHOLD) {
+    if (!descriptor || !profiles || !profiles.length) return null;
+    let best = null;
+    for (const p of profiles) {
+      const distance = euclideanDistance(descriptor, p.descriptor);
+      if (best === null || distance < best.distance) best = { name: p.name, distance };
+    }
+    return best && best.distance < threshold ? best : null;
+  }
+
+  // Hysteresis, same style as the age tracker: the matched name (or
+  // null for "unknown") must repeat `confirmCount` times in a row
+  // before the stable identity switches.
+  class IdentityTracker {
+    constructor(confirmCount = 2) {
+      this.confirmCount = confirmCount;
+      this.stableName = null;
+      this.pendingName = undefined; // undefined = nothing pending
+      this.pendingCount = 0;
+    }
+
+    reset() {
+      this.stableName = null;
+      this.pendingName = undefined;
+      this.pendingCount = 0;
+    }
+
+    // Feed one match result (a name string, or null for unknown).
+    // Returns { name, changed } — the STABLE identity.
+    push(name) {
+      const value = name || null;
+      let changed = false;
+      if (value === this.stableName) {
+        this.pendingName = undefined;
+        this.pendingCount = 0;
+      } else {
+        if (value === this.pendingName) {
+          this.pendingCount += 1;
+        } else {
+          this.pendingName = value;
+          this.pendingCount = 1;
+        }
+        if (this.pendingCount >= this.confirmCount) {
+          this.stableName = value;
+          this.pendingName = undefined;
+          this.pendingCount = 0;
+          changed = true;
+        }
+      }
+      return { name: this.stableName, changed };
+    }
+  }
+
+  const core = { MATCH_THRESHOLD, euclideanDistance, averageDescriptors, bestMatch, IdentityTracker };
+  if (typeof module !== 'undefined' && module.exports) module.exports = core;
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  window.MiloFaceIdCore = core;
+
+  // ------------------------------------------------------------------
+  // Browser runtime.
+  // ------------------------------------------------------------------
+
+  const FACE_API_SCRIPT = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js';
+  const MODEL_LOCAL = 'models'; // bundled weights in frontend/models/
+  const MODEL_CDN = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model';
+  const RECOGNIZE_INTERVAL_MS = 3000; // age sampling runs every 2.5s; offset below avoids collisions
+  const START_DELAY_MS = 1400;
+  const PRESENCE_STALE_MS = 4000;
+  const ENROLL_SAMPLES = 5;
+  const ENROLL_INTERVAL_MS = 800;
+  const ENROLL_MAX_ATTEMPTS = 25;
+
+  const video = document.getElementById('cameraVideo');
+  const label = document.getElementById('identityState');
+  const tracker = new IdentityTracker(2);
+
+  let profiles = [];           // [{ name, descriptor, created }]
+  let childNames = {};         // { child1: 'Bin' | null, child2: ... } from the memory brain
+  let facePresent = false;
+  let lastPresenceAt = 0;
+  let loadState = 'idle';      // idle | loading | ready | failed
+  let recognizing = false;
+  let enrolling = false;
+
+  window.MiloIdentity = { name: null };
+
+  function renderLabel() {
+    if (!label) return;
+    if (!facePresent) { label.textContent = '—'; return; }
+    label.textContent = window.MiloIdentity.name || 'Khách';
+  }
+
+  function setIdentity(name, dispatch) {
+    window.MiloIdentity = { name };
+    renderLabel();
+    if (dispatch) {
+      window.dispatchEvent(new CustomEvent('milo:identity', { detail: { name } }));
+      maybeSwitchChildProfile(name);
+    }
+  }
+
+  function clearIdentity() {
+    const had = tracker.stableName !== null;
+    tracker.reset();
+    setIdentity(null, had);
+  }
+
+  window.addEventListener('milo:camera-presence', event => {
+    facePresent = !!(event.detail && event.detail.count > 0);
+    lastPresenceAt = Date.now();
+    if (!facePresent) clearIdentity();
+    renderLabel();
+  });
+
+  // --- server profiles -------------------------------------------------
+
+  async function fetchProfiles() {
+    try {
+      const res = await fetch('/api/faces');
+      const data = await res.json();
+      if (data && data.ok && Array.isArray(data.faces)) profiles = data.faces;
+    } catch (e) { /* server unreachable: keep whatever we have */ }
+    return profiles;
+  }
+
+  async function fetchChildNames() {
+    for (const child of ['child1', 'child2']) {
+      try {
+        const res = await fetch('/api/memory/' + child);
+        const data = await res.json();
+        childNames[child] = (data && data.profile && data.profile.name) || null;
+      } catch (e) { /* brain unavailable: no auto-switch */ }
+    }
+  }
+
+  function maybeSwitchChildProfile(name) {
+    if (!name || typeof window.MiloSelectChild !== 'function') return;
+    const key = name.trim().toLowerCase();
+    for (const child of ['child1', 'child2']) {
+      const learned = childNames[child];
+      if (learned && learned.trim().toLowerCase() === key) {
+        window.MiloSelectChild(child, { silent: true });
+        return;
+      }
+    }
+  }
+
+  // --- model loading (lazy, local weights first, CDN fallback) --------
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('script load failed: ' + src));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function loadNets(base) {
+    await faceapi.nets.tinyFaceDetector.loadFromUri(base);
+    await faceapi.nets.faceLandmark68Net.loadFromUri(base);
+    await faceapi.nets.faceRecognitionNet.loadFromUri(base);
+  }
+
+  async function ensureLoaded() {
+    if (loadState === 'ready') return true;
+    if (loadState === 'loading' || loadState === 'failed') return false;
+    loadState = 'loading';
+    try {
+      if (typeof faceapi === 'undefined') await loadScript(FACE_API_SCRIPT);
+      try {
+        await loadNets(MODEL_LOCAL);
+      } catch (localErr) {
+        console.warn('[MILO FaceID] Local weights unavailable, trying CDN:', localErr);
+        await loadNets(MODEL_CDN);
+      }
+      loadState = 'ready';
+      return true;
+    } catch (e) {
+      loadState = 'failed';
+      console.warn('[MILO FaceID] Recognition disabled (model load failed):', e);
+      return false;
+    }
+  }
+
+  function tinyOptions() {
+    return new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+  }
+
+  // --- recognition loop --------------------------------------------------
+
+  async function recognizeOnce() {
+    if (recognizing || enrolling || !profiles.length) return;
+    if (!video || video.readyState < 2 || !video.videoWidth) return;
+    if (!await ensureLoaded()) return;
+    recognizing = true;
+    try {
+      const results = await faceapi.detectAllFaces(video, tinyOptions())
+        .withFaceLandmarks().withFaceDescriptors();
+      if (!results || !results.length) return;
+      let primary = results[0];
+      let bestArea = 0;
+      for (const r of results) {
+        const box = r.detection && r.detection.box;
+        const area = box ? box.width * box.height : 0;
+        if (area > bestArea) { bestArea = area; primary = r; }
+      }
+      if (!primary || !primary.descriptor) return;
+      const match = bestMatch(Array.from(primary.descriptor), profiles, MATCH_THRESHOLD);
+      const { name, changed } = tracker.push(match ? match.name : null);
+      if (changed) setIdentity(name, true);
+    } catch (e) {
+      console.warn('[MILO FaceID] Recognition failed:', e);
+    } finally {
+      recognizing = false;
+    }
+  }
+
+  setTimeout(() => {
+    setInterval(() => {
+      if (!facePresent) return;
+      if (Date.now() - lastPresenceAt > PRESENCE_STALE_MS) {
+        facePresent = false;
+        clearIdentity();
+        renderLabel();
+        return;
+      }
+      recognizeOnce();
+    }, RECOGNIZE_INTERVAL_MS);
+  }, START_DELAY_MS);
+
+  // --- enrollment --------------------------------------------------------
+
+  async function enroll(name, onProgress) {
+    if (enrolling) throw new Error('Đang chụp mẫu, chờ một chút nhé.');
+    if (!video || video.readyState < 2 || !video.videoWidth) {
+      throw new Error('Hãy bật camera và đứng trước ống kính trước khi chụp mẫu.');
+    }
+    if (!await ensureLoaded()) throw new Error('Không tải được model nhận diện. Kiểm tra Internet rồi thử lại.');
+    enrolling = true;
+    try {
+      const samples = [];
+      let attempts = 0;
+      while (samples.length < ENROLL_SAMPLES && attempts < ENROLL_MAX_ATTEMPTS) {
+        attempts += 1;
+        try {
+          const result = await faceapi.detectSingleFace(video, tinyOptions())
+            .withFaceLandmarks().withFaceDescriptor();
+          if (result && result.descriptor) {
+            samples.push(Array.from(result.descriptor));
+            if (onProgress) onProgress(samples.length, ENROLL_SAMPLES);
+          }
+        } catch (e) { /* a missed frame just costs one attempt */ }
+        if (samples.length < ENROLL_SAMPLES) {
+          await new Promise(r => setTimeout(r, ENROLL_INTERVAL_MS));
+        }
+      }
+      if (samples.length < 3) {
+        throw new Error('Chưa chụp đủ mẫu rõ nét. Đứng gần hơn, đủ sáng, nhìn thẳng vào camera rồi thử lại.');
+      }
+      const descriptor = averageDescriptors(samples);
+      const res = await fetch('/api/faces', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, descriptor })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error((data && data.error) || 'Server từ chối lưu hồ sơ.');
+      await fetchProfiles();
+      renderProfileList();
+      return data.face;
+    } finally {
+      enrolling = false;
+    }
+  }
+
+  async function deleteProfile(name) {
+    const res = await fetch('/api/faces/' + encodeURIComponent(name), { method: 'DELETE' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error((data && data.error) || 'Không xoá được hồ sơ.');
+    await fetchProfiles();
+    if (tracker.stableName === name) clearIdentity();
+    renderProfileList();
+  }
+
+  // --- enrollment panel wiring ------------------------------------------
+
+  const nameInput = document.getElementById('faceNameInput');
+  const enrollBtn = document.getElementById('faceEnrollBtn');
+  const enrollStatus = document.getElementById('faceEnrollStatus');
+  const profileList = document.getElementById('faceProfileList');
+
+  function renderProfileList() {
+    if (!profileList) return;
+    if (!profiles.length) {
+      profileList.textContent = 'Chưa có hồ sơ khuôn mặt nào. MILO đang chào mọi người như khách.';
+      return;
+    }
+    profileList.innerHTML = '';
+    for (const p of profiles) {
+      const row = document.createElement('div');
+      row.className = 'face-profile-row';
+      const when = p.created ? new Date(p.created).toLocaleDateString('vi-VN') : '';
+      const span = document.createElement('span');
+      span.textContent = when ? `${p.name} · lưu ngày ${when}` : p.name;
+      const del = document.createElement('button');
+      del.className = 'secondary-button';
+      del.textContent = 'Xoá';
+      del.addEventListener('click', async () => {
+        del.disabled = true;
+        try {
+          await deleteProfile(p.name);
+          if (enrollStatus) enrollStatus.textContent = `Đã xoá hồ sơ của ${p.name}.`;
+        } catch (e) {
+          if (enrollStatus) enrollStatus.textContent = e.message;
+          del.disabled = false;
+        }
+      });
+      row.appendChild(span);
+      row.appendChild(del);
+      profileList.appendChild(row);
+    }
+  }
+
+  if (enrollBtn) {
+    enrollBtn.addEventListener('click', async () => {
+      const name = (nameInput && nameInput.value || '').trim();
+      if (!name) {
+        if (enrollStatus) enrollStatus.textContent = 'Hãy nhập tên người cần lưu trước (ví dụ: Bin, Bố, Mẹ, Ông, Bà).';
+        if (nameInput) nameInput.focus();
+        return;
+      }
+      enrollBtn.disabled = true;
+      if (enrollStatus) enrollStatus.textContent = `Đang chụp mẫu cho ${name}… Nhìn thẳng vào camera, rồi hơi nghiêng trái, nghiêng phải nhé.`;
+      try {
+        await enroll(name, (got, total) => {
+          if (enrollStatus) enrollStatus.textContent = `Đã chụp ${got}/${total} mẫu cho ${name}…`;
+        });
+        if (enrollStatus) enrollStatus.textContent = `Xong! Từ giờ MILO sẽ nhận ra ${name} và chào bằng tên.`;
+        if (nameInput) nameInput.value = '';
+      } catch (e) {
+        if (enrollStatus) enrollStatus.textContent = e.message;
+      } finally {
+        enrollBtn.disabled = false;
+      }
+    });
+  }
+
+  window.MiloFaceId = {
+    enroll,
+    deleteProfile,
+    reloadProfiles: async () => { await fetchProfiles(); renderProfileList(); return profiles; },
+    getProfiles: () => profiles
+  };
+
+  fetchProfiles().then(renderProfileList);
+  fetchChildNames();
+  setInterval(fetchChildNames, 60 * 1000);
+  renderLabel();
+  console.info('[MILO FaceID] Face recognition armed (opt-in enrollment; runs only when profiles exist).');
+})();

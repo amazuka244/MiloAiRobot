@@ -45,6 +45,8 @@ Sửa `frontend/js/camera-config.js`:
 | CV-10 | Kiểm tra zoom | Thanh zoom chỉ hoạt động nếu driver công bố zoom |
 | CV-11 | Đóng tab/trình duyệt | Luồng camera được dừng |
 | CV-12 | Mất Internet ở lần đầu | Có thể không tải được model; hiện lỗi, không bật phát hiện |
+| CV-13 | Một người lớn đứng một mình trước camera | Sau vài giây, ô "Nhận diện" hiện "người lớn · ~X tuổi" và MILO chào lễ phép kiểu người lớn |
+| CV-14 | Ông/bà đứng một mình trước camera | Ô "Nhận diện" hiện "ông bà · ~X tuổi" và MILO chào kính trọng "Cháu chào ông/bà ạ…" |
 
 ## 6. Xử lý lỗi
 - **Không thấy camera:** đóng ứng dụng đang chiếm webcam; kiểm tra Windows Settings > Privacy & security > Camera; tải lại trang.
@@ -54,10 +56,28 @@ Sửa `frontend/js/camera-config.js`:
 - **PTZ không xoay/nghiêng:** đây là giới hạn tích hợp theo hãng; cung cấp hãng/model chính xác để viết adapter cơ học.
 
 ## 7. Quyền riêng tư và an toàn
-- Không dùng nhận diện danh tính/face recognition.
+- Mặc định KHÔNG nhận diện danh tính: MILO chỉ đếm khuôn mặt và ước lượng nhóm tuổi xấp xỉ. Nhận diện "đây là ai" chỉ bật khi phụ huynh chủ động đăng ký hồ sơ khuôn mặt (xem mục 9) và chỉ lưu dãy số đặc trưng trên máy nhà.
 - Không lưu video hoặc ảnh; không gửi khung hình tới server MILO. Model/runtime được tải từ CDN; suy luận hình ảnh diễn ra trong trình duyệt trên máy.
 - Chỉ bật camera khi phụ huynh bấm nút và cấp quyền. Có thể tắt ngay bằng nút Tắt camera hoặc thu hồi quyền ở trình duyệt.
 - Nên đặt webcam ở vị trí chung, thông báo rõ cho trẻ khi camera hoạt động.
+
+## 8. Ước lượng nhóm tuổi (để chào hỏi đúng lễ phép)
+- Module `frontend/js/age.js` dùng face-api.js (ageGenderNet + tinyFaceDetector) chạy **ngay trong trình duyệt trên máy nhà**, ước lượng tuổi của khuôn mặt lớn nhất trong khung hình mỗi ~2,5 giây.
+- Phân nhóm: **bé** (< 13 tuổi), **người lớn** (13–59), **ông bà** (≥ 60). Kết quả lấy trung vị trượt của 5 lần ước lượng gần nhất và phải lặp lại 2 lần liên tiếp mới đổi nhóm, tránh nhảy nhóm do một lần đoán sai.
+- Ước lượng chỉ là **xấp xỉ** (hiển thị dạng "~X tuổi" ở ô "Nhận diện" trong panel Camera Vision) — KHÔNG phải tuổi thật và **không bao giờ được ghi vào não trí nhớ SQLite** như một sự kiện thật.
+- Mục đích duy nhất: chọn cách xưng hô khi chào một người mới xuất hiện một mình trước camera — bé giữ nguyên lời chào vui nhộn như cũ; người lớn được chào lễ phép ("Chào anh/chị! MILO đang chơi cùng các bé ạ."); ông bà được chào kính trọng ("Cháu chào ông/bà ạ!…"). Khi có từ 2 khuôn mặt trở lên hoặc chưa rõ nhóm tuổi, MILO giữ nguyên hành vi chào các bé như trước.
+- Trọng số model nằm sẵn trong repo tại `frontend/models/` (tải kèm ứng dụng, không cần Internet khi chạy); nếu thiếu, module tự tải từ CDN jsDelivr, và nếu vẫn lỗi thì **tự tắt lặng lẽ** — mọi tính năng vision khác vẫn hoạt động bình thường.
+- Không lưu ảnh/khung hình, không gửi dữ liệu đi đâu; suy luận tuổi diễn ra hoàn toàn trên máy.
+
+## 9. Nhận diện khuôn mặt (Face ID — phụ huynh chủ động đăng ký)
+- Panel **Hồ sơ khuôn mặt** cho phép phụ huynh "dạy" MILO nhận ra từng người thân: nhập tên (tên thật của bé, hoặc "Bố", "Mẹ", "Ông", "Bà"…), bấm **Chụp mẫu** khi người đó đang đứng trước camera; MILO chụp 5 mẫu trong vài giây (nhìn thẳng, hơi nghiêng trái/phải) và tính một **vector đặc trưng 128 số** trung bình cho người đó.
+- Nhận diện chạy bằng face-api.js (faceRecognitionNet + faceLandmark68Net) **ngay trong trình duyệt**, mỗi ~3 giây, so khớp vector của khuôn mặt lớn nhất với các hồ sơ đã lưu; khoảng cách Euclid < 0,6 và lặp lại 2 lần liên tiếp mới xác nhận danh tính, tránh nhận nhầm do một khung hình nhiễu.
+- Khi nhận ra người quen, MILO **chào bằng tên** (ví dụ "Hello Bin! Bạn đi học về rồi à?"). Danh tính đã đăng ký được ưu tiên hơn nhóm tuổi khi chọn cách xưng hô: hồ sơ tên "Ông"/"Bà" được chào kính trọng, "Bố"/"Mẹ" được chào lễ phép theo tên. Nếu người được nhận ra trùng tên một trong hai bé trong trí nhớ của MILO, hồ sơ bé đang chọn sẽ **tự chuyển** sang bé đó (nút chọn Bé 1/Bé 2 thủ công vẫn là cách dự phòng/ghi đè của phụ huynh). Người lạ hiện nhãn "Khách" và đi theo luồng chào theo nhóm tuổi như mục 8.
+- **Riêng tư — đọc kỹ:**
+  - Việc đăng ký là **hoàn toàn tự nguyện (opt-in)** do phụ huynh thực hiện; không đăng ký thì MILO không nhận diện ai, chỉ biết "có người" và nhóm tuổi xấp xỉ.
+  - MILO **chỉ lưu dãy số đặc trưng + tên** trong file `data/faces.json` trên chính máy nhà (cùng thư mục dữ liệu với não trí nhớ, tôn trọng biến `MILO_DATA_DIR`). **Không bao giờ lưu ảnh hay video**, không gửi dữ liệu khuôn mặt lên server ngoài, không đồng bộ đám mây.
+  - Xoá hồ sơ bất cứ lúc nào bằng nút **Xoá** cạnh tên trong panel; xoá là mất hẳn vector của người đó.
+  - Trọng số model nhận diện nằm trong `frontend/models/` cùng các model ở mục 8 (hoặc tải từ CDN jsDelivr nếu thiếu); lỗi tải model thì tính năng tự tắt lặng lẽ, các tính năng vision khác không bị ảnh hưởng.
 - V1 không phát hiện tiếng gọi/tầm nhìn mắt chính xác; tính năng phản hồi khi trẻ gọi MILO cần tích hợp microphone ở giai đoạn âm thanh.
 
 ## 8. Phân tích ngữ cảnh thực tế (Context Vision)
