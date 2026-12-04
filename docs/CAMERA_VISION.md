@@ -59,3 +59,20 @@ Sửa `frontend/js/camera-config.js`:
 - Chỉ bật camera khi phụ huynh bấm nút và cấp quyền. Có thể tắt ngay bằng nút Tắt camera hoặc thu hồi quyền ở trình duyệt.
 - Nên đặt webcam ở vị trí chung, thông báo rõ cho trẻ khi camera hoạt động.
 - V1 không phát hiện tiếng gọi/tầm nhìn mắt chính xác; tính năng phản hồi khi trẻ gọi MILO cần tích hợp microphone ở giai đoạn âm thanh.
+
+## 8. Phân tích ngữ cảnh thực tế (Context Vision)
+MILO không chỉ đếm khuôn mặt: module `frontend/js/context.js` theo dõi liên tục
+vị trí, kích thước khuôn mặt (khoảng cách) và điểm mũi/mắt (hướng đầu) để đoán
+trẻ đang làm gì và **hỏi theo đúng ngữ cảnh thật**:
+- Cử động nhiều → "Bạn đang nhảy hay đang chơi gì vậy? Are you dancing?"
+- Ngồi yên lâu → "Are you doing your homework? Bạn đang làm bài tập hay đọc gì vậy?"
+- Nhìn sang chỗ khác → "Bạn đang nhìn gì ở đằng kia vậy?"
+- Lại rất gần camera / ở xa → hỏi/kêu lại gần theo tình huống
+- Hai khuôn mặt → rủ cả hai cùng chơi
+
+Quy tắc lịch sự: không hỏi trong những giây đầu của lượt (lời chào xử lý trước),
+tối đa 1 câu hỏi ngữ cảnh mỗi 2,5 phút, cùng một ngữ cảnh 5 phút mới hỏi lại,
+và câu hỏi ngữ cảnh cũng kích hoạt cơ chế hỏi lại "nhõng nhẽo" nếu trẻ không trả lời.
+Tất cả xử lý tại trình duyệt, không ghi hình, không gửi đi đâu.
+Giới hạn trung thực: đây là suy đoán từ khuôn mặt (chưa có phân tích toàn thân/
+đồ vật), nên MILO hỏi dạng câu hỏi mở để trẻ xác nhận, không khẳng định chắc chắn.

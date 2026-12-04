@@ -2,6 +2,7 @@ import { FaceDetector, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@med
 import { CAMERA_CONFIG } from './camera-config.js';
 import { MiloInteraction } from './interaction.js';
 import { BrowserPtzAdapter } from './ptz-adapter.js';
+import { MiloContextAnalyzer, analyzeFrame } from './context.js';
 
 (() => {
   const $ = id => document.getElementById(id);
@@ -16,9 +17,17 @@ import { BrowserPtzAdapter } from './ptz-adapter.js';
   const ptzState = $('ptzState');
   const zoom = $('cameraZoom');
   const hint = $('cameraHint');
+  const contextState = $('contextState');
   const placeholder = $('cameraPlaceholder');
   let stream = null, detector = null, rafId = 0, lastDetection = 0, ptz = null, running = false;
   let interaction;
+  const contextLabels = { none: '—', observing: 'Đang quan sát', looking_at_milo: 'Đang nhìn MILO',
+    looking_away: 'Đang nhìn chỗ khác', moving_a_lot: 'Đang cử động nhiều', sitting_still: 'Ngồi yên lâu',
+    very_close: 'Ở rất gần', far_away: 'Ở xa', two_friends: 'Hai bạn cùng chơi' };
+  const analyzer = new MiloContextAnalyzer(
+    (text, ctx) => window.dispatchEvent(new CustomEvent('milo:context-question', { detail: { text, context: ctx } })),
+    (ctx) => { if (contextState) contextState.textContent = contextLabels[ctx] || ctx; }
+  );
 
   function setCameraStatus(text, active) {
     status.textContent = text;
@@ -116,6 +125,7 @@ import { BrowserPtzAdapter } from './ptz-adapter.js';
       drawDetections(detections);
       faceCount.textContent = `${detections.length} ${detections.length > 1 ? 'trẻ/khuôn mặt' : 'trẻ/khuôn mặt'}`;
       interaction.update(detections.length);
+      analyzer.update(analyzeFrame(detections, video.videoWidth, video.videoHeight));
       window.dispatchEvent(new CustomEvent('milo:camera-presence', { detail: { count: detections.length } }));
     } catch (e) { console.warn('[MILO Camera] Detection error:', e); }
   }
@@ -125,7 +135,7 @@ import { BrowserPtzAdapter } from './ptz-adapter.js';
     if (rafId) cancelAnimationFrame(rafId);
     rafId = 0;
     if (stream) stream.getTracks().forEach(t => t.stop());
-    stream = null; detector = null; ptz = null; video.srcObject = null;
+    stream = null; detector = null; ptz = null; video.srcObject = null; analyzer.reset(); if (contextState) contextState.textContent = '—';
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     placeholder.hidden = false;
     faceCount.textContent = '0 trẻ'; presenceState.textContent = 'Đã tắt'; ptzState.textContent = 'Chưa kiểm tra';

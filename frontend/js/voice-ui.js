@@ -79,6 +79,7 @@ window.addEventListener('beforeunload', () => voice.stop());
 // Camera greeting also counts as MILO asking: arm the nudge timer, and
 // cancel it if the child walks away (presence lost).
 window.addEventListener('milo:camera-greeting', () => nudge.arm());
+window.addEventListener('milo:context-question', (e) => { if (e.detail && e.detail.text) speak(e.detail.text, 'speaking'); });
 window.addEventListener('milo:camera-presence', (e) => { if (!e.detail || e.detail.count === 0) nudge.cancel(); });
 
 ai.loadStatus().then((s) => {
