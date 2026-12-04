@@ -35,7 +35,15 @@
   function setReply(text, state = "speaking") {
     miloText.textContent = text;
     setState(state);
-    if ("speechSynthesis" in window) {
+    if (typeof window.MiloSpeak === "function") {
+      // Neural voice from the server (tts.js); falls back to the browser
+      // voice inside MiloSpeak when no TTS engine is available.
+      window.MiloSpeak(text, {
+        lang: "vi-VN",
+        onend: () => setState("happy"),
+        onerror: () => setState("idle")
+      });
+    } else if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = "vi-VN";
@@ -106,7 +114,14 @@
     if (e.key === "Enter") sendTest();
   });
   $("speakBtn").addEventListener("click", () => {
-    if ("speechSynthesis" in window) {
+    if (typeof window.MiloSpeak === "function") {
+      setState("speaking");
+      window.MiloSpeak(miloText.textContent, {
+        lang: "vi-VN",
+        onend: () => setState("happy"),
+        onerror: () => setState("idle")
+      });
+    } else if ("speechSynthesis" in window) {
       const utterance = new SpeechSynthesisUtterance(miloText.textContent);
       utterance.lang = "vi-VN";
       utterance.rate = 0.94;

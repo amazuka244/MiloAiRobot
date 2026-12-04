@@ -10,8 +10,8 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-python -m pip install --upgrade pyinstaller
-if errorlevel 1 ( echo [LOI] Khong cai duoc PyInstaller - kiem tra mang. & pause & exit /b 1 )
+python -m pip install --upgrade pyinstaller edge-tts
+if errorlevel 1 ( echo [LOI] Khong cai duoc PyInstaller/edge-tts - kiem tra mang. & pause & exit /b 1 )
 python -m PyInstaller MILO.spec --noconfirm
 if errorlevel 1 ( echo [LOI] Dong goi that bai. & pause & exit /b 1 )
 if not exist "dist\MILO\MILO_Data" mkdir "dist\MILO\MILO_Data"

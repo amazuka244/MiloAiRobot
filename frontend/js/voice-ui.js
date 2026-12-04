@@ -23,10 +23,18 @@ function speak(text, mood, fromNudge = false) {
   const avatar = $('avatar');
   if (avatar) avatar.dataset.state = mood || 'speaking';
   window.dispatchEvent(new CustomEvent('milo:speak', { detail: { text } }));
-  if ('speechSynthesis' in window) {
+  const lang = /[a-z]{3,}/i.test(text) && !/[à-ỹ]/i.test(text) ? 'en-US' : 'vi-VN';
+  if (typeof window.MiloSpeak === 'function') {
+    // Neural voice from the server (tts.js); it falls back to the
+    // browser voice itself when no TTS engine is available.
+    window.MiloSpeak(text, {
+      lang,
+      onend: () => { if (avatar) avatar.dataset.state = 'happy'; },
+    });
+  } else if ('speechSynthesis' in window) {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = /[a-z]{3,}/i.test(text) && !/[à-ỹ]/i.test(text) ? 'en-US' : 'vi-VN';
+    u.lang = lang;
     u.rate = 0.96; u.pitch = 1.08;
     u.onend = () => { if (avatar) avatar.dataset.state = 'happy'; };
     window.speechSynthesis.speak(u);

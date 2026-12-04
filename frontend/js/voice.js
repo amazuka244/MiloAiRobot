@@ -5,7 +5,8 @@
 //   language switchable vi-VN / en-US. Audio for recognition is processed
 //   by the browser vendor - the UI states this honestly.
 // - Barge-in: as soon as the child starts speaking, any MILO speech
-//   (speechSynthesis) is cancelled so MILO stops and listens.
+//   (neural MP3 via tts.js, or speechSynthesis) is stopped so MILO
+//   stops talking and listens.
 // - Fallback: if SpeechRecognition is unavailable, the mic still works as
 //   a level meter + push-to-talk recorder (audio stays in memory only).
 
@@ -69,8 +70,10 @@ export class MiloVoice {
         else interim += r[0].transcript;
       }
       if (interim) {
-        // Barge-in: child is speaking -> MILO stops talking immediately.
-        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        // Barge-in: child is speaking -> MILO stops talking immediately,
+        // whether the voice is the neural MP3 (tts.js) or speechSynthesis.
+        if (typeof window.MiloStopSpeak === 'function') window.MiloStopSpeak();
+        else if ('speechSynthesis' in window) window.speechSynthesis.cancel();
         window.dispatchEvent(new CustomEvent('milo:barge-in'));
         this.onInterim(interim.trim());
       }

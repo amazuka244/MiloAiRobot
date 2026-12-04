@@ -8,6 +8,16 @@ Local-only HTTP server (127.0.0.1). Serves the frontend and provides:
   POST /api/realtime/session -> creates an OpenAI Realtime ephemeral session
                                 (WebRTC) when a key is configured; 503 otherwise
                                 so the frontend falls back to mic + /api/chat + TTS.
+  POST /api/tts              -> {text, lang} -> MP3 bytes (audio/mpeg).
+                                Neural voices kids actually like, tried in
+                                order: OpenAI TTS (voice "nova", needs the
+                                configured OPENAI_API_KEY), then the free
+                                Microsoft Edge neural voices via edge-tts
+                                (vi-VN-HoaiMyNeural / en-US-AnaNeural).
+                                Results are cached on disk. If no engine
+                                works, a clean 503 {"error":"tts_unavailable"}
+                                lets the frontend fall back to the browser
+                                voice instead of going silent.
 
 The API key is read ONLY from the server environment (or a local .env file
 at the project root, which is git-ignored). It is never sent to the browser
@@ -15,6 +25,8 @@ and never embedded in frontend code.
 """
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import asyncio
+import hashlib
 import json
 import os
 import threading
@@ -257,6 +269,124 @@ CHAT_FUNCTIONS.update({
 })
 
 
+# ---------------- TTS: neural voices (the browser's built-in Vietnamese
+# voice sounds like a muffled robot - kids hate it). Two engines, tried in
+# order; synthesized MP3s are cached on disk so repeated lines (greetings,
+# activity prompts) are instant and free after the first synthesis.
+TTS_RATE = "+4%"    # a touch quicker and brighter for young listeners
+TTS_PITCH = "+8Hz"  # slightly higher = friendlier, more child-like
+TTS_DEFAULT_VOICES = {"vi": "vi-VN-HoaiMyNeural", "en": "en-US-AnaNeural"}
+OPENAI_TTS_MODEL = "tts-1"
+OPENAI_TTS_VOICE = "nova"  # bright, cheerful; speaks Vietnamese well
+TTS_TIMEOUT = 15
+
+
+def _tts_voice(lang_key):
+    env = "MILO_TTS_VOICE_EN" if lang_key == "en" else "MILO_TTS_VOICE_VI"
+    return os.environ.get(env, "").strip() or TTS_DEFAULT_VOICES[lang_key]
+
+
+def _tts_cache_dir():
+    if os.environ.get("MILO_DATA_DIR"):
+        base = Path(os.environ["MILO_DATA_DIR"])
+    elif FROZEN:
+        base = APP_ROOT / "MILO_Data"
+    else:
+        base = PROJECT_ROOT / "data"
+    cache = base / "tts_cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    return cache
+
+
+def _tts_cache_path(engine_tag, text):
+    key = hashlib.sha1(
+        f"{engine_tag}|{text}|{TTS_RATE}|{TTS_PITCH}".encode("utf-8")
+    ).hexdigest()
+    return _tts_cache_dir() / (key + ".mp3")
+
+
+def _tts_openai(text):
+    """Engine 1: OpenAI TTS. Only called when a key is configured.
+    Returns MP3 bytes; raises on any HTTP/network problem."""
+    req = urllib.request.Request(
+        "https://api.openai.com/v1/audio/speech",
+        data=json.dumps({
+            "model": OPENAI_TTS_MODEL, "voice": OPENAI_TTS_VOICE,
+            "input": text, "response_format": "mp3",
+        }).encode("utf-8"),
+        headers={"Authorization": "Bearer " + _api_key(),
+                 "Content-Type": "application/json"},
+        method="POST")
+    with urllib.request.urlopen(req, timeout=TTS_TIMEOUT) as resp:
+        return resp.read()
+
+
+def _tts_edge(text, voice):
+    """Engine 2: Microsoft Edge neural TTS via the edge-tts library
+    (free, no key). Returns MP3 bytes; raises on import/network/timeout."""
+    import edge_tts
+
+    async def _collect():
+        communicate = edge_tts.Communicate(text, voice,
+                                           rate=TTS_RATE, pitch=TTS_PITCH)
+        buf = bytearray()
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                buf.extend(chunk["data"])
+        return bytes(buf)
+
+    async def _with_timeout():
+        return await asyncio.wait_for(_collect(), timeout=TTS_TIMEOUT)
+
+    return asyncio.run(_with_timeout())
+
+
+def _tts_candidates(text, lang_key):
+    """(engine_tag, synth_fn) pairs in the order they should be tried.
+    The tag names the engine+voice actually used and goes into the
+    cache key, so the same text synthesized by different engines never
+    collides."""
+    voice = _tts_voice(lang_key)
+    candidates = []
+    if _api_key():
+        candidates.append((f"openai-{OPENAI_TTS_VOICE}",
+                           lambda: _tts_openai(text)))
+    candidates.append((f"edge-{voice}",
+                       lambda: _tts_edge(text, voice)))
+    return candidates
+
+
+_tts_lock = threading.Lock()
+
+
+def synthesize_tts(text, lang):
+    """Return MP3 bytes for text, from cache or by synthesizing with the
+    first engine that works. Returns None when every engine fails - the
+    handler turns that into a clean 503, never a 500."""
+    lang_key = "en" if (lang or "").lower().startswith("en") else "vi"
+    with _tts_lock:
+        candidates = _tts_candidates(text, lang_key)
+        for tag, _fn in candidates:
+            path = _tts_cache_path(tag, text)
+            if path.exists() and path.stat().st_size > 0:
+                try:
+                    return path.read_bytes()
+                except Exception:
+                    pass
+        for tag, fn in candidates:
+            try:
+                data = fn()
+            except Exception:
+                continue  # engine unavailable -> try the next one
+            if data:
+                try:
+                    _tts_cache_path(tag, text).write_bytes(data)
+                except Exception:
+                    pass
+                return data
+    return None
+
+
 class MiloHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(FRONTEND_ROOT), **kwargs)
@@ -271,6 +401,13 @@ class MiloHandler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _send_bytes(self, data, content_type="audio/mpeg", status=200):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def _read_json(self):
         length = int(self.headers.get("Content-Length") or 0)
@@ -332,6 +469,21 @@ class MiloHandler(SimpleHTTPRequestHandler):
                                 provider if payload.get("force") else "")
             return self._send_json({"ok": True, "active_provider": _provider(),
                                     "providers": _settings_status()})
+        if self.path == "/api/tts":
+            payload = self._read_json()
+            text = str(payload.get("text", "")).strip()
+            lang = str(payload.get("lang", "") or "")
+            if not text:
+                return self._send_json({"error": "empty_text"}, status=400)
+            if len(text) > 800:
+                return self._send_json({"error": "text_too_long"}, status=400)
+            data = synthesize_tts(text, lang)
+            if not data:
+                # No engine available (no key, edge-tts missing or its
+                # network unreachable). Clean 503 -> the frontend falls
+                # back to the browser voice; never a stack trace.
+                return self._send_json({"error": "tts_unavailable"}, status=503)
+            return self._send_bytes(data, "audio/mpeg")
         if self.path == "/api/chat":
             payload = self._read_json()
             message = str(payload.get("message", ""))[:1000]

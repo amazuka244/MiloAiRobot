@@ -1,2 +1,5 @@
 # Giai doan 0 va 1 dung Python standard library.
-# Khong can cai package ben ngoai.
+# edge-tts: giong neural Microsoft (HoaiMy/Ana) cho /api/tts - tuy chon,
+# server van chay binh thuong khi chua cai (frontend tu dung giong
+# trinh duyet du phong), va OpenAI TTS duoc uu tien khi co API key.
+edge-tts>=7.0.0
