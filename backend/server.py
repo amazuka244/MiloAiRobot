@@ -30,6 +30,25 @@ HOST = "127.0.0.1"
 PORT = int(os.environ.get("MILO_PORT", "8765"))
 CHAT_MODEL = os.environ.get("MILO_CHAT_MODEL", "gpt-4o-mini")
 REALTIME_MODEL = os.environ.get("MILO_REALTIME_MODEL", "gpt-4o-realtime-preview")
+# Meta Model API (Muse models) - OpenAI-compatible chat completions.
+META_BASE_URL = os.environ.get("MILO_META_BASE_URL", "https://api.meta.ai/v1")
+META_MODEL = os.environ.get("MILO_META_MODEL", "muse-spark-1.3")  # or muse-wonder-1.0
+
+
+def _provider():
+    """Pick the AI provider. Explicit MILO_AI_PROVIDER wins; otherwise a
+    Meta key (MODEL_API_KEY) beats an OpenAI key, because the family asked
+    for Muse as MILO's brain first."""
+    forced = os.environ.get("MILO_AI_PROVIDER", "").strip().lower()
+    if forced == "meta" and os.environ.get("MODEL_API_KEY", "").strip():
+        return "meta"
+    if forced == "openai" and _api_key():
+        return "openai"
+    if os.environ.get("MODEL_API_KEY", "").strip():
+        return "meta"
+    if _api_key():
+        return "openai"
+    return "offline"
 
 
 def _load_env_file():
@@ -61,6 +80,38 @@ def _openai_post(path, payload, timeout=30):
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
+
+def _meta_post(path, payload, timeout=30):
+    req = urllib.request.Request(
+        META_BASE_URL.rstrip("/") + path,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": "Bearer " + os.environ.get("MODEL_API_KEY", "").strip(),
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def chat_with_meta(message, child, activity, history):
+    messages = [{"role": "system", "content": milo_brain.SYSTEM_PROMPT}]
+    for turn in (history or [])[-10:]:
+        role = turn.get("role")
+        content = turn.get("content", "")
+        if role in ("user", "assistant") and content:
+            messages.append({"role": role, "content": content})
+    messages.append({
+        "role": "user",
+        "content": f"[child profile: {child}; current activity mode: {activity}] {message}",
+    })
+    data = _meta_post("/chat/completions", {
+        "model": META_MODEL, "messages": messages,
+        "max_tokens": 300, "reasoning_effort": "low",
+    })
+    return data["choices"][0]["message"]["content"].strip()
 
 
 def chat_with_openai(message, child, activity, history):
@@ -106,11 +157,14 @@ class MiloHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/api/status":
+            provider = _provider()
             return self._send_json({
                 "ok": True,
-                "ai_configured": bool(_api_key()),
-                "ai_mode": "openai" if _api_key() else "offline-fallback",
-                "chat_model": CHAT_MODEL if _api_key() else None,
+                "ai_configured": provider != "offline",
+                "ai_provider": provider,
+                "ai_mode": provider if provider != "offline" else "offline-fallback",
+                "chat_model": (META_MODEL if provider == "meta"
+                               else CHAT_MODEL if provider == "openai" else None),
                 "realtime_available": bool(_api_key()),
                 "stages": {"G0": True, "G1": True, "G1.5-camera": True,
                            "G2-mic": True, "G3-ai": True},
@@ -124,21 +178,25 @@ class MiloHandler(SimpleHTTPRequestHandler):
             child = payload.get("child", "child1")
             activity = payload.get("activity", "chat")
             history = payload.get("history") or []
-            if _api_key():
+            provider = _provider()
+            if provider != "offline":
                 try:
-                    text = chat_with_openai(message, child, activity, history)
+                    if provider == "meta":
+                        text = chat_with_meta(message, child, activity, history)
+                    else:
+                        text = chat_with_openai(message, child, activity, history)
                     return self._send_json({"ok": True, "text": text,
-                                            "mood": "speaking", "engine": "openai"})
+                                            "mood": "speaking", "engine": provider})
                 except urllib.error.HTTPError as e:
                     return self._send_json(
-                        {"ok": False, "engine": "openai",
-                         "error": f"OpenAI returned HTTP {e.code}. "
+                        {"ok": False, "engine": provider,
+                         "error": f"{provider} API returned HTTP {e.code}. "
                                   "Check the server key/quota, then try again."},
                         status=502)
                 except Exception as e:
                     return self._send_json(
-                        {"ok": False, "engine": "openai",
-                         "error": f"Could not reach OpenAI: {e}"}, status=502)
+                        {"ok": False, "engine": provider,
+                         "error": f"Could not reach {provider} API: {e}"}, status=502)
             result = milo_brain.reply(message, child=child, activity=activity,
                                       history=history)
             result.update({"ok": True, "engine": "offline-fallback"})
@@ -176,8 +234,10 @@ def main():
     print("=" * 52)
     print("MILO V1 - G0/G1/G1.5 + G2 MIC + G3 AI")
     print(f"Mo trinh duyet: {url}")
-    print("AI mode:", "OpenAI (key found on server)" if _api_key()
-          else "Offline fallback brain (no OPENAI_API_KEY set)")
+    print("AI provider:", _provider(),
+          f"(model: {META_MODEL})" if _provider() == "meta" else
+          f"(model: {CHAT_MODEL})" if _provider() == "openai" else
+          "- offline fallback brain (no API key set)")
     print("Nhan Ctrl+C de dung MILO.")
     print("=" * 52)
     threading.Timer(1.0, lambda: webbrowser.open(url)).start()

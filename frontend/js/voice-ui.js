@@ -35,7 +35,7 @@ async function handleChildSpeech(text) {
   if (avatar) avatar.dataset.state = 'thinking';
   try {
     const data = await ai.chat(text, { child: currentChild(), activity: currentActivity() });
-    $('aiEngine').textContent = data.engine === 'openai' ? 'OpenAI' : 'Não dự phòng (offline)';
+    $('aiEngine').textContent = data.engine === 'meta' ? 'Muse (Meta API)' : data.engine === 'openai' ? 'OpenAI' : 'Não dự phòng (offline)';
     speak(data.text, data.mood);
   } catch (e) {
     $('transcript').textContent = 'Lỗi AI: ' + e.message;
@@ -71,10 +71,10 @@ window.addEventListener('beforeunload', () => voice.stop());
 ai.loadStatus().then((s) => {
   const el = $('aiStatus');
   if (s && s.ok) {
-    el.textContent = s.ai_configured ? 'AI: OpenAI' : 'AI: dự phòng offline';
+    el.textContent = s.ai_configured ? (s.ai_provider === 'meta' ? 'AI: Muse (Meta)' : 'AI: OpenAI') : 'AI: dự phòng offline';
     el.classList.toggle('on', !!s.ai_configured);
     el.classList.toggle('off', !s.ai_configured);
-    $('aiEngine').textContent = s.ai_configured ? 'OpenAI' : 'Não dự phòng (offline)';
+    $('aiEngine').textContent = s.ai_configured ? (s.ai_provider === 'meta' ? 'Muse (Meta API)' : 'OpenAI') : 'Não dự phòng (offline)';
   } else {
     el.textContent = 'AI: không thấy server';
     $('aiEngine').textContent = 'server-unreachable';
