@@ -41,7 +41,11 @@ export function analyzeFrame(detections, videoWidth, videoHeight) {
   return { cx, cy, size, headTurn, faceCount: detections.length };
 }
 
+import { BODY_QUESTIONS } from './body.js';
+
 export const CONTEXT_QUESTIONS = {
+  arms_up: [BODY_QUESTIONS.arms_up],
+  dancing: [BODY_QUESTIONS.dancing],
   moving_a_lot: [
     "Whoa, bạn đang nhảy hay đang chơi gì mà nhúc nhích hoài vậy? Are you dancing?",
     "Bạn đang làm gì mà vui vậy? MILO thấy bạn cử động liên tục nè!",
@@ -118,7 +122,28 @@ export class MiloContextAnalyzer {
     return 'looking_at_milo';
   }
 
-  update(frame, now = Date.now()) {
+  update(frame, now = Date.now(), extra = {}) {
+    // Body pose contexts and surrounding objects outrank face-only guesses:
+    // they describe what the child is actually DOING right now.
+    const extraCtx = (extra.body || []).filter(k => CONTEXT_QUESTIONS[k])
+      .concat((extra.objects || []).map(o => o.key));
+    if (frame && extraCtx.length) {
+      if (!this.visitStart) this.visitStart = now;
+      const ctx = extraCtx[0];
+      this.currentContext = ctx;
+      this.onStatus(ctx);
+      if (now - this.visitStart >= this.visitWarmupMs &&
+          now - this.lastQuestionAt >= this.globalCooldownMs &&
+          !(this.lastByContext[ctx] && now - this.lastByContext[ctx] < this.perContextCooldownMs)) {
+        this.lastQuestionAt = now;
+        this.lastByContext[ctx] = now;
+        const obj = (extra.objects || []).find(o => o.key === ctx);
+        const line = obj ? obj.line : CONTEXT_QUESTIONS[ctx][0];
+        this.onQuestion(line, ctx);
+      }
+      if (frame) { this.samples.push({ t: now, ...frame }); }
+      return;
+    }
     if (!frame) {
       if (this.samples.length && now - this.samples[this.samples.length - 1].t > 9000) this.reset();
       this.currentContext = 'none';

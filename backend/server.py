@@ -23,6 +23,7 @@ import urllib.error
 import webbrowser
 
 import milo_brain
+import milo_memory
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_ROOT = PROJECT_ROOT / "frontend"
@@ -97,7 +98,7 @@ def _meta_post(path, payload, timeout=30):
 
 
 def chat_with_meta(message, child, activity, history):
-    messages = [{"role": "system", "content": milo_brain.SYSTEM_PROMPT}]
+    messages = [{"role": "system", "content": _system_with_memory(child)}]
     for turn in (history or [])[-10:]:
         role = turn.get("role")
         content = turn.get("content", "")
@@ -114,8 +115,17 @@ def chat_with_meta(message, child, activity, history):
     return data["choices"][0]["message"]["content"].strip()
 
 
+def _system_with_memory(child):
+    note = ""
+    try:
+        note = milo_memory.memory_note(child)
+    except Exception:
+        note = ""
+    return milo_brain.SYSTEM_PROMPT + ("\n" + note if note else "")
+
+
 def chat_with_openai(message, child, activity, history):
-    messages = [{"role": "system", "content": milo_brain.SYSTEM_PROMPT}]
+    messages = [{"role": "system", "content": _system_with_memory(child)}]
     for turn in (history or [])[-10:]:
         role = turn.get("role")
         content = turn.get("content", "")
@@ -156,6 +166,14 @@ class MiloHandler(SimpleHTTPRequestHandler):
             return {}
 
     def do_GET(self):
+        if self.path.startswith("/api/memory/"):
+            child = self.path.rsplit("/", 1)[-1]
+            if child not in ("child1", "child2"):
+                return self._send_json({"ok": False, "error": "Unknown child"}, status=404)
+            try:
+                return self._send_json({"ok": True, "profile": milo_memory.profile(child)})
+            except Exception as e:
+                return self._send_json({"ok": False, "error": str(e)}, status=500)
         if self.path == "/api/status":
             provider = _provider()
             return self._send_json({
@@ -171,6 +189,15 @@ class MiloHandler(SimpleHTTPRequestHandler):
             })
         return super().do_GET()
 
+    def do_DELETE(self):
+        if self.path.startswith("/api/memory/"):
+            child = self.path.rsplit("/", 1)[-1]
+            if child not in ("child1", "child2"):
+                return self._send_json({"ok": False, "error": "Unknown child"}, status=404)
+            milo_memory.wipe(child)
+            return self._send_json({"ok": True, "wiped": child})
+        return self._send_json({"ok": False, "error": "Not found"}, status=404)
+
     def do_POST(self):
         if self.path == "/api/chat":
             payload = self._read_json()
@@ -178,6 +205,11 @@ class MiloHandler(SimpleHTTPRequestHandler):
             child = payload.get("child", "child1")
             activity = payload.get("activity", "chat")
             history = payload.get("history") or []
+            try:
+                milo_memory.learn(child, "user", message)
+                mem_profile = milo_memory.profile(child)
+            except Exception:
+                mem_profile = None
             provider = _provider()
             if provider != "offline":
                 try:
@@ -185,6 +217,10 @@ class MiloHandler(SimpleHTTPRequestHandler):
                         text = chat_with_meta(message, child, activity, history)
                     else:
                         text = chat_with_openai(message, child, activity, history)
+                    try:
+                        milo_memory.learn(child, "assistant", text)
+                    except Exception:
+                        pass
                     return self._send_json({"ok": True, "text": text,
                                             "mood": "speaking", "engine": provider})
                 except urllib.error.HTTPError as e:
@@ -198,7 +234,11 @@ class MiloHandler(SimpleHTTPRequestHandler):
                         {"ok": False, "engine": provider,
                          "error": f"Could not reach {provider} API: {e}"}, status=502)
             result = milo_brain.reply(message, child=child, activity=activity,
-                                      history=history)
+                                      history=history, memory=mem_profile)
+            try:
+                milo_memory.learn(child, "assistant", result.get("text", ""))
+            except Exception:
+                pass
             result.update({"ok": True, "engine": "offline-fallback"})
             return self._send_json(result)
 

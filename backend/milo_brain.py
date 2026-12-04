@@ -114,11 +114,13 @@ def _looks_english(text):
     return len(re.findall(r"[a-z]{2,}", text.lower())) >= 2
 
 
-def reply(message, child="child1", activity="chat", history=None):
-    """Return a MILO reply dict: {text, mood, mode?}. Conversation only."""
+def reply(message, child="child1", activity="chat", history=None, memory=None):
+    """Return a MILO reply dict: {text, mood, mode?}. Conversation only.
+    `memory` is the learned profile from milo_memory.profile() - MILO uses
+    it like a friend who remembers: greet by name, recall stated facts."""
     text = (message or "").strip()
     low = text.lower()
-    name = "Bé 1" if child != "child2" else "Bé 2"
+    name = (memory or {}).get("name") or ("Bé 1" if child != "child2" else "Bé 2")
 
     if not text:
         return {"text": f"Hi {name}! MILO is here. What do you want to talk about today?",
@@ -127,6 +129,21 @@ def reply(message, child="child1", activity="chat", history=None):
     if any(w in low for w in ("hello", "hi milo", "xin chào", "chào milo")):
         return {"text": f"Hello {name}! How are you today? Tell me something fun!",
                 "mood": "happy"}
+
+    if any(w in low for w in ("nhớ không", "do you remember", "nhớ gì", "biết gì về")):
+        facts = (memory or {}).get("facts", {})
+        likes = facts.get("likes", [])
+        topics = (memory or {}).get("personality", {}).get("favourite_topics", [])
+        bits = []
+        if likes:
+            bits.append("bạn thích " + ", ".join(likes))
+        if topics:
+            bits.append("bạn hay nói về " + ", ".join(topics))
+        if bits:
+            return {"text": f"MILO nhớ chứ! MILO nhớ {' và '.join(bits)}. "
+                            f"Kể MILO nghe thêm đi, {name}!", "mood": "happy", "mode": "memory"}
+        return {"text": "MILO đang học nhớ về bạn nè! Bạn thích gì nhất? Kể MILO nghe để MILO nhớ nhé!",
+                "mood": "listening", "mode": "memory"}
 
     if "thank" in low:
         return {"text": "You're welcome! I love talking with you!", "mood": "happy"}

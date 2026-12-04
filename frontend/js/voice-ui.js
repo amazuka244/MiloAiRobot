@@ -43,6 +43,7 @@ async function handleChildSpeech(text) {
   if (avatar) avatar.dataset.state = 'thinking';
   try {
     const data = await ai.chat(text, { child: currentChild(), activity: currentActivity() });
+    refreshBrain();
     $('aiEngine').textContent = data.engine === 'meta' ? 'Muse (Meta API)' : data.engine === 'openai' ? 'OpenAI' : 'Não dự phòng (offline)';
     speak(data.text, data.mood);
   } catch (e) {
@@ -81,6 +82,30 @@ window.addEventListener('beforeunload', () => voice.stop());
 window.addEventListener('milo:camera-greeting', () => nudge.arm());
 window.addEventListener('milo:context-question', (e) => { if (e.detail && e.detail.text) speak(e.detail.text, 'speaking'); });
 window.addEventListener('milo:camera-presence', (e) => { if (!e.detail || e.detail.count === 0) nudge.cancel(); });
+
+async function refreshBrain() {
+  const el = $('brainProfile');
+  if (!el) return;
+  try {
+    const r = await fetch('/api/memory/' + currentChild());
+    const d = await r.json();
+    const p = d.profile || {};
+    const facts = Object.entries(p.facts || {}).map(([k, vs]) => `${k}: ${vs.join(', ')}`).join(' · ');
+    const per = p.personality || {};
+    el.textContent =
+      `Tên: ${p.name || 'chưa biết'}${p.age ? ' · Tuổi: ' + p.age : ''}` +
+      (facts ? ` · ${facts}` : '') +
+      (per.favourite_topics && per.favourite_topics.length ? ` · Chủ đề ưa thích: ${per.favourite_topics.join(', ')}` : '') +
+      (per.messages_total ? ` · Đã trò chuyện: ${per.messages_total} câu` : ' · Chưa có cuộc trò chuyện nào được lưu');
+  } catch (_) { el.textContent = 'Chưa đọc được trí nhớ (server chưa chạy?).'; }
+}
+$('brainRefreshBtn').addEventListener('click', refreshBrain);
+$('brainWipeBtn').addEventListener('click', async () => {
+  await fetch('/api/memory/' + currentChild(), { method: 'DELETE' });
+  refreshBrain();
+});
+document.querySelectorAll('.child-card').forEach(b => b.addEventListener('click', () => setTimeout(refreshBrain, 50)));
+refreshBrain();
 
 ai.loadStatus().then((s) => {
   const el = $('aiStatus');

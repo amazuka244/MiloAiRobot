@@ -52,6 +52,15 @@
           <div class="stage-caption"><span class="pulse-dot"></span><span id="avatarCaption">MILO đang chờ trò chuyện với bạn</span></div>
         </div>
 
+        <div class="robot3d-wrap">
+          <div class="stage-head">
+            <div><span class="eyebrow">ROBOT THẬT — BẢN MÔ PHỎNG 3D</span><h2>MILO ngoài đời sẽ cử động như thế này</h2></div>
+          </div>
+          <div id="robot3d"></div>
+          <p id="servoReadout" class="tiny-note">Mô phỏng phần cứng — đang khởi động 3D…</p>
+          <p class="tiny-note">Đầu MILO tự quay theo vị trí của bé trước camera (đúng góc mà servo cổ của robot thật sẽ quay), chớp mắt, há miệng khi nói, vẫy tay khi vui, cụp đầu khi dỗi, đèn trên ăng-ten đổi màu theo trạng thái.</p>
+        </div>
+
         <div class="speech-card">
           <div class="speech-avatar">M</div>
           <div class="speech-content"><span class="eyebrow">MILO NÓI</span><p id="miloText">Chào hai bạn! Hôm nay chúng mình sẽ có thật nhiều điều thú vị nhé!</p></div>
@@ -128,6 +137,16 @@
           </div>
         </section>
 
+        <section class="panel brain-panel">
+          <div class="panel-title"><div><span class="eyebrow">MILO BRAIN · TỰ HỌC</span><h2>Não của MILO</h2></div><span class="panel-icon">✿</span></div>
+          <p class="muted">MILO tự học từ cuộc trò chuyện: tên, tuổi, sở thích và tính cách của từng bé — lưu ngay trên máy này, không gửi đi đâu.</p>
+          <div id="brainProfile" class="tiny-note">Đang đọc trí nhớ…</div>
+          <div class="camera-actions">
+            <button id="brainRefreshBtn" class="secondary-button">Đọc lại trí nhớ</button>
+            <button id="brainWipeBtn" class="secondary-button">Xoá trí nhớ bé này</button>
+          </div>
+        </section>
+
         <section class="panel quick-panel">
           <div class="panel-title"><div><span class="eyebrow">QUICK TEST</span><h2>Thử nói chuyện</h2></div><span class="panel-icon">✎</span></div>
           <label class="input-label" for="testInput">Nhập câu để kiểm tra giao diện (gửi qua AI ở G3)</label>
@@ -146,5 +165,6 @@
   <script src="js/app.js"></script>
   <script type="module" src="js/camera.js"></script>
   <script type="module" src="js/voice-ui.js"></script>
+  <script type="module" src="js/robot3d.js"></script>
 </body>
 </html>

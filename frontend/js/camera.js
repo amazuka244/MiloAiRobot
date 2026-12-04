@@ -1,8 +1,9 @@
-import { FaceDetector, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+import { FaceDetector, PoseLandmarker, ObjectDetector, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 import { CAMERA_CONFIG } from './camera-config.js';
 import { MiloInteraction } from './interaction.js';
 import { BrowserPtzAdapter } from './ptz-adapter.js';
 import { MiloContextAnalyzer, analyzeFrame } from './context.js';
+import { analyzePose, analyzeObjects, BodyTracker } from './body.js';
 
 (() => {
   const $ = id => document.getElementById(id);
@@ -19,11 +20,16 @@ import { MiloContextAnalyzer, analyzeFrame } from './context.js';
   const hint = $('cameraHint');
   const contextState = $('contextState');
   const placeholder = $('cameraPlaceholder');
-  let stream = null, detector = null, rafId = 0, lastDetection = 0, ptz = null, running = false;
+  let stream = null, detector = null, poseDetector = null, objectDetector = null, lastObjectRun = 0, rafId = 0, lastDetection = 0, ptz = null, running = false;
+  const bodyTracker = new BodyTracker();
+  let latestObjects = [];
   let interaction;
   const contextLabels = { none: '—', observing: 'Đang quan sát', looking_at_milo: 'Đang nhìn MILO',
     looking_away: 'Đang nhìn chỗ khác', moving_a_lot: 'Đang cử động nhiều', sitting_still: 'Ngồi yên lâu',
-    very_close: 'Ở rất gần', far_away: 'Ở xa', two_friends: 'Hai bạn cùng chơi' };
+    very_close: 'Ở rất gần', far_away: 'Ở xa', two_friends: 'Hai bạn cùng chơi',
+    arms_up: 'Giơ tay lên cao', dancing: 'Đang nhảy múa', with_book: 'Có sách', with_ball: 'Có bóng',
+    with_cup: 'Có cốc uống', with_bottle: 'Có chai nước', with_teddy: 'Có gấu bông', with_phone: 'Có điện thoại',
+    with_snack: 'Đang ăn', with_dog: 'Có chó', with_cat: 'Có mèo', with_backpack: 'Có ba lô' };
   const analyzer = new MiloContextAnalyzer(
     (text, ctx) => window.dispatchEvent(new CustomEvent('milo:context-question', { detail: { text, context: ctx } })),
     (ctx) => { if (contextState) contextState.textContent = contextLabels[ctx] || ctx; }
@@ -71,12 +77,31 @@ import { MiloContextAnalyzer, analyzeFrame } from './context.js';
     });
   }
 
+  async function loadBodyDetectors(vision) {
+    // Pose + objects are enhancements: if a model fails to load, face
+    // vision keeps working on its own.
+    try {
+      poseDetector = await PoseLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task', delegate: 'CPU' },
+        runningMode: 'VIDEO', numPoses: 1,
+      });
+    } catch (e) { console.warn('[MILO Body] Pose unavailable:', e); }
+    try {
+      objectDetector = await ObjectDetector.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite', delegate: 'CPU' },
+        runningMode: 'VIDEO', scoreThreshold: 0.5, maxResults: 6,
+      });
+    } catch (e) { console.warn('[MILO Body] Object detector unavailable:', e); }
+  }
+
   async function loadDetector() {
     const vision = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-    return FaceDetector.createFromOptions(vision, {
+    const detector = await FaceDetector.createFromOptions(vision, {
       baseOptions: { modelAssetPath: CAMERA_CONFIG.modelUrl, delegate: 'CPU' },
       runningMode: 'VIDEO', minDetectionConfidence: 0.55
     });
+    loadBodyDetectors(vision); // async enhancement, does not block face vision
+    return detector;
   }
 
   async function startCamera() {
@@ -125,7 +150,24 @@ import { MiloContextAnalyzer, analyzeFrame } from './context.js';
       drawDetections(detections);
       faceCount.textContent = `${detections.length} ${detections.length > 1 ? 'trẻ/khuôn mặt' : 'trẻ/khuôn mặt'}`;
       interaction.update(detections.length);
-      analyzer.update(analyzeFrame(detections, video.videoWidth, video.videoHeight));
+      let bodyContexts = [];
+      if (poseDetector) {
+        try {
+          const pr = poseDetector.detectForVideo(video, now);
+          if (pr && pr.landmarks && pr.landmarks[0]) bodyContexts = bodyTracker.update(analyzePose(pr.landmarks[0]), now);
+        } catch (e) { /* pose is best-effort */ }
+      }
+      if (objectDetector && now - lastObjectRun > 1400) {
+        lastObjectRun = now;
+        try { latestObjects = analyzeObjects(objectDetector.detectForVideo(video, now).detections); }
+        catch (e) { /* objects are best-effort */ }
+      }
+      const framePos = analyzeFrame(detections, video.videoWidth, video.videoHeight);
+      window.dispatchEvent(new CustomEvent('milo:face-position', {
+        detail: framePos ? { cx: framePos.cx, cy: framePos.cy, count: detections.length }
+                         : { cx: 0.5, cy: 0.5, count: 0 } }));
+      analyzer.update(framePos, Date.now(),
+        { body: bodyContexts, objects: latestObjects });
       window.dispatchEvent(new CustomEvent('milo:camera-presence', { detail: { count: detections.length } }));
     } catch (e) { console.warn('[MILO Camera] Detection error:', e); }
   }
@@ -135,7 +177,7 @@ import { MiloContextAnalyzer, analyzeFrame } from './context.js';
     if (rafId) cancelAnimationFrame(rafId);
     rafId = 0;
     if (stream) stream.getTracks().forEach(t => t.stop());
-    stream = null; detector = null; ptz = null; video.srcObject = null; analyzer.reset(); if (contextState) contextState.textContent = '—';
+    stream = null; detector = null; poseDetector = null; objectDetector = null; latestObjects = []; bodyTracker.reset(); ptz = null; video.srcObject = null; analyzer.reset(); if (contextState) contextState.textContent = '—';
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     placeholder.hidden = false;
     faceCount.textContent = '0 trẻ'; presenceState.textContent = 'Đã tắt'; ptzState.textContent = 'Chưa kiểm tra';
