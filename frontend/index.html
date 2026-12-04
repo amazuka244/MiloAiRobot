@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101d32">
+  <title>MILO – My Intelligent Learning Buddy</title>
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">M</div>
+        <div><div class="brand-name">MILO</div><div class="brand-sub">MY INTELLIGENT LEARNING BUDDY</div></div>
+      </div>
+      <div class="top-actions">
+        <span class="connection"><i></i> Giao diện đang hoạt động</span>
+        <button id="parentBtn" class="icon-button" title="Thông tin phiên bản" aria-label="Thông tin phiên bản">ⓘ</button>
+      </div>
+    </header>
+
+    <section class="main-grid">
+      <section class="stage-card">
+        <div class="stage-head">
+          <div><span class="eyebrow">YOUR FRIEND IS HERE</span><h1>Xin chào! Mình là MILO</h1></div>
+          <span id="statePill" class="state-pill"><i></i><span>Đang chờ</span></span>
+        </div>
+
+        <div class="avatar-stage" id="avatarStage">
+          <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+          <div class="spark spark-a">✦</div><div class="spark spark-b">✧</div>
+          <div class="avatar" id="avatar" data-state="idle" aria-label="Nhân vật MILO">
+            <div class="antenna"><span></span></div>
+            <div class="head">
+              <div class="hair"><i></i><b></b><em></em></div>
+              <div class="ear ear-left"></div><div class="ear ear-right"></div>
+              <div class="face">
+                <div class="brow brow-left"></div><div class="brow brow-right"></div>
+                <div class="eye eye-left"><i></i></div><div class="eye eye-right"><i></i></div>
+                <div class="cheek cheek-left"></div><div class="cheek cheek-right"></div>
+                <div class="nose"></div><div class="mouth"><i></i></div>
+              </div>
+            </div>
+            <div class="neck"></div>
+            <div class="body">
+              <div class="collar"></div><div class="chest-mark">M</div>
+              <div class="arm arm-left"></div><div class="arm arm-right"></div>
+            </div>
+          </div>
+          <div class="avatar-shadow"></div>
+          <div class="stage-caption"><span class="pulse-dot"></span><span id="avatarCaption">MILO đang chờ trò chuyện với bạn</span></div>
+        </div>
+
+        <div class="speech-card">
+          <div class="speech-avatar">M</div>
+          <div class="speech-content"><span class="eyebrow">MILO NÓI</span><p id="miloText">Chào hai bạn! Hôm nay chúng mình sẽ có thật nhiều điều thú vị nhé!</p></div>
+          <button id="speakBtn" class="small-action" title="Đọc câu chào bằng giọng máy tính">▶</button>
+        </div>
+      </section>
+
+      <aside class="side-column">
+        <section class="panel">
+          <div class="panel-title"><div><span class="eyebrow">LET'S GET STARTED</span><h2>Chọn người bạn</h2></div><span class="panel-icon">☺</span></div>
+          <p class="muted">Chọn hồ sơ để MILO cá nhân hóa cuộc trò chuyện. Có thể đổi tên trong cấu hình ở các giai đoạn sau.</p>
+          <div class="child-list">
+            <button class="child-card selected" data-child="child1"><span class="child-avatar blue">A</span><span><b>Bé 1</b><small>Hồ sơ học tập số 1</small></span><span class="check">✓</span></button>
+            <button class="child-card" data-child="child2"><span class="child-avatar peach">B</span><span><b>Bé 2</b><small>Hồ sơ học tập số 2</small></span><span class="check">✓</span></button>
+          </div>
+          <div class="selected-note" id="selectedNote">Đang chọn hồ sơ Bé 1</div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-title"><div><span class="eyebrow">CHOOSE AN ACTIVITY</span><h2>Hôm nay chơi gì?</h2></div><span class="panel-icon">✦</span></div>
+          <div class="activity-grid">
+            <button class="activity active" data-activity="chat"><span>☏</span><b>Trò chuyện</b><small>Daily chat</small></button>
+            <button class="activity" data-activity="english"><span>文</span><b>Tiếng Anh</b><small>English time</small></button>
+            <button class="activity" data-activity="story"><span>▤</span><b>Kể chuyện</b><small>Story time</small></button>
+            <button class="activity" data-activity="game"><span>♧</span><b>Trò chơi</b><small>Mini game</small></button>
+          </div>
+        </section>
+
+        <section class="panel camera-panel">
+          <div class="panel-title"><div><span class="eyebrow">MILO VISION</span><h2>Camera Vision</h2></div><span id="cameraStatus" class="camera-status off">Đang tắt</span></div>
+          <p class="muted">MILO phát hiện sự hiện diện của trẻ qua webcam. V1 không nhận diện danh tính và không lưu hình ảnh.</p>
+          <div class="camera-preview-wrap">
+            <video id="cameraVideo" autoplay playsinline muted></video>
+            <canvas id="cameraOverlay"></canvas>
+            <div id="cameraPlaceholder" class="camera-placeholder"><span>◎</span><b>Camera đang tắt</b><small>Bấm Bật camera để bắt đầu</small></div>
+          </div>
+          <div class="camera-actions">
+            <button id="cameraStartBtn" class="primary-button">Bật camera</button>
+            <button id="cameraStopBtn" class="secondary-button" disabled>Tắt camera</button>
+          </div>
+          <div class="camera-stats">
+            <div><small>Phát hiện</small><b id="faceCount">0 trẻ</b></div>
+            <div><small>Trạng thái</small><b id="presenceState">Chưa quét</b></div>
+            <div><small>PTZ</small><b id="ptzState">Chưa kiểm tra</b></div>
+          </div>
+          <div class="ptz-controls">
+            <label for="cameraZoom">Zoom (nếu webcam hỗ trợ)</label>
+            <input id="cameraZoom" type="range" min="1" max="1" step="0.1" value="1" disabled>
+            <span id="cameraHint" class="tiny-note">Camera chỉ hoạt động khi phụ huynh bật và cấp quyền.</span>
+          </div>
+        </section>
+
+        <section class="panel voice-panel">
+          <div class="panel-title"><div><span class="eyebrow">MILO VOICE · G2 + G3</span><h2>Nói chuyện với MILO</h2></div><span id="aiStatus" class="camera-status off">AI: …</span></div>
+          <p class="muted">Bấm Bật micro rồi nói — MILO nghe, trả lời bằng AI (hoặc não dự phòng khi chưa có API key) và đọc to. Trẻ nói chen vào là MILO dừng nói và nghe ngay.</p>
+          <div class="camera-actions">
+            <button id="micStartBtn" class="primary-button">🎤 Bật micro</button>
+            <button id="micStopBtn" class="secondary-button" disabled>Tắt micro</button>
+          </div>
+          <div class="camera-stats">
+            <div><small>Micro</small><b id="micState">Đang tắt</b></div>
+            <div><small>Ngôn ngữ nghe</small><b id="micLangLabel">Tiếng Việt</b></div>
+            <div><small>AI engine</small><b id="aiEngine">…</b></div>
+          </div>
+          <div class="ptz-controls">
+            <label for="micLevel">Mức âm thanh</label>
+            <input id="micLevel" type="range" min="0" max="100" value="0" disabled>
+            <div class="camera-actions">
+              <button id="langViBtn" class="secondary-button">Nghe tiếng Việt</button>
+              <button id="langEnBtn" class="secondary-button">Nghe English</button>
+            </div>
+            <span id="transcript" class="tiny-note">Chưa có lời nói nào. Nhận dạng giọng nói chạy bằng dịch vụ của trình duyệt Chrome/Edge.</span>
+          </div>
+        </section>
+
+        <section class="panel quick-panel">
+          <div class="panel-title"><div><span class="eyebrow">QUICK TEST</span><h2>Thử nói chuyện</h2></div><span class="panel-icon">✎</span></div>
+          <label class="input-label" for="testInput">Nhập câu để kiểm tra giao diện (gửi qua AI ở G3)</label>
+          <div class="input-row"><input id="testInput" type="text" maxlength="180" placeholder="Ví dụ: Hello Milo!"><button id="sendBtn">Gửi</button></div>
+          <p class="tiny-note">Câu nhập và giọng nói đều đi qua backend MILO ở /api/chat — API key chỉ nằm ở server, không có trong trình duyệt.</p>
+        </section>
+      </aside>
+    </section>
+
+    <footer class="footer">
+      <span>© MILO V1 · GIAI ĐOẠN 0–3</span>
+      <span>Camera Vision · Micro G2 · AI G3 (key ở server)</span>
+    </footer>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="js/app.js"></script>
+  <script type="module" src="js/camera.js"></script>
+  <script type="module" src="js/voice-ui.js"></script>
+</body>
+</html>

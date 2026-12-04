@@ -1,0 +1,129 @@
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const avatar = $("avatar");
+  const statePill = $("statePill");
+  const caption = $("avatarCaption");
+  const miloText = $("miloText");
+  const toast = $("toast");
+  let selectedChild = "child1";
+  let selectedActivity = "chat";
+  let toastTimer;
+
+  const stateLabels = {
+    idle: ["Đang chờ", "MILO đang chờ trò chuyện với bạn"],
+    listening: ["Đang nghe", "MILO đang lắng nghe"],
+    thinking: ["Đang suy nghĩ", "MILO đang nghĩ câu trả lời"],
+    speaking: ["Đang nói", "MILO đang trò chuyện"],
+    happy: ["Vui vẻ", "MILO rất vui khi gặp bạn"]
+  };
+
+  function setState(state) {
+    avatar.dataset.state = state;
+    const item = stateLabels[state] || stateLabels.idle;
+    statePill.querySelector("span").textContent = item[0];
+    caption.textContent = item[1];
+  }
+
+  function showToast(message) {
+    toast.textContent = message;
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+  }
+
+  function setReply(text, state = "speaking") {
+    miloText.textContent = text;
+    setState(state);
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "vi-VN";
+      utterance.rate = 0.94;
+      utterance.pitch = 1.08;
+      utterance.onend = () => setState("happy");
+      utterance.onerror = () => setState("idle");
+      window.speechSynthesis.speak(utterance);
+    } else {
+      showToast("Trình duyệt này không hỗ trợ đọc văn bản. Bạn vẫn có thể kiểm tra giao diện.");
+      setTimeout(() => setState("idle"), 1800);
+    }
+  }
+
+  document.querySelectorAll(".child-card").forEach(button => {
+    button.addEventListener("click", () => {
+      selectedChild = button.dataset.child;
+      document.querySelectorAll(".child-card").forEach(b => b.classList.toggle("selected", b === button));
+      const name = selectedChild === "child1" ? "Bé 1" : "Bé 2";
+      $("selectedNote").textContent = `Đang chọn hồ sơ ${name}`;
+      setReply(`Chào ${name}! MILO đã sẵn sàng chơi và học cùng bạn.`, "happy");
+    });
+  });
+
+  const activityReplies = {
+    chat: "Mình muốn nghe một điều thật vui đã xảy ra với bạn hôm nay!",
+    english: "Let's learn English! Can you say: What is your favorite color?",
+    story: "Ngày xửa ngày xưa, có một chú thỏ nhỏ tìm thấy một chiếc hộp phát sáng...",
+    game: "Đố bạn nhé: Con vật nào kêu meo meo và thích bắt chuột?"
+  };
+
+  document.querySelectorAll(".activity").forEach(button => {
+    button.addEventListener("click", () => {
+      selectedActivity = button.dataset.activity;
+      document.querySelectorAll(".activity").forEach(b => b.classList.toggle("active", b === button));
+      setReply(activityReplies[selectedActivity], "happy");
+    });
+  });
+
+  function sendTest() {
+    const value = $("testInput").value.trim();
+    if (!value) {
+      showToast("Bạn hãy nhập một câu trước nhé.");
+      $("testInput").focus();
+      return;
+    }
+    setState("listening");
+    $("testInput").value = "";
+    // G3: typed input goes through the same AI pipeline as voice.
+    if (typeof window.MiloHandleSpeech === "function") {
+      window.MiloHandleSpeech(value);
+      return;
+    }
+    setTimeout(() => {
+      setState("thinking");
+      setTimeout(() => {
+        const childName = selectedChild === "child1" ? "Bé 1" : "Bé 2";
+        let reply = `MILO nghe ${childName} nói: “${value}”. Hay quá! Bạn kể thêm cho MILO nghe nhé!`;
+        if (/hello|hi|xin chào/i.test(value)) reply = "Hello my friend! How are you today? Bạn đang cảm thấy thế nào?";
+        if (/thank/i.test(value)) reply = "You're welcome! Rất vui được giúp bạn!";
+        setReply(reply, "speaking");
+      }, 650);
+    }, 350);
+  }
+
+  $("sendBtn").addEventListener("click", sendTest);
+  $("testInput").addEventListener("keydown", e => {
+    if (e.key === "Enter") sendTest();
+  });
+  $("speakBtn").addEventListener("click", () => {
+    if ("speechSynthesis" in window) {
+      const utterance = new SpeechSynthesisUtterance(miloText.textContent);
+      utterance.lang = "vi-VN";
+      utterance.rate = 0.94;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+      setState("speaking");
+      utterance.onend = () => setState("happy");
+    } else showToast("Trình duyệt không hỗ trợ đọc văn bản.");
+  });
+  $("parentBtn").addEventListener("click", () => {
+    showToast("MILO V1 – Giai đoạn 0–1.5. Camera Vision đã có; micro, AI hội thoại và lưu hồ sơ sẽ triển khai ở các giai đoạn tiếp theo.");
+  });
+
+  window.addEventListener("milo:camera-greeting", event => {
+    const text = event.detail && event.detail.text;
+    if (text) setReply(text, "happy");
+  });
+
+  setState("idle");
+  console.info("MILO V1 G0/G1 + Camera Vision loaded. AI conversation and microphone are not connected.");
+})();

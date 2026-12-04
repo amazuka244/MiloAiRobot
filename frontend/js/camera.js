@@ -1,0 +1,130 @@
+import { FaceDetector, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+import { CAMERA_CONFIG } from './camera-config.js';
+import { MiloInteraction } from './interaction.js';
+import { BrowserPtzAdapter } from './ptz-adapter.js';
+
+(() => {
+  const $ = id => document.getElementById(id);
+  const video = $('cameraVideo');
+  const canvas = $('cameraOverlay');
+  const ctx = canvas.getContext('2d');
+  const startBtn = $('cameraStartBtn');
+  const stopBtn = $('cameraStopBtn');
+  const status = $('cameraStatus');
+  const faceCount = $('faceCount');
+  const presenceState = $('presenceState');
+  const ptzState = $('ptzState');
+  const zoom = $('cameraZoom');
+  const hint = $('cameraHint');
+  const placeholder = $('cameraPlaceholder');
+  let stream = null, detector = null, rafId = 0, lastDetection = 0, ptz = null, running = false;
+  let interaction;
+
+  function setCameraStatus(text, active) {
+    status.textContent = text;
+    status.classList.toggle('on', !!active);
+    status.classList.toggle('off', !active);
+  }
+
+  function greet(count, inSchedule) {
+    const who = count >= 2 ? 'hai bạn' : 'bạn';
+    const line = inSchedule ? `Đến giờ vui học rồi! MILO chào ${who}. Hôm nay chúng mình chơi gì nhỉ?` : `Ồ, MILO thấy ${who} rồi! Lại đây trò chuyện với MILO nào!`;
+    window.dispatchEvent(new CustomEvent('milo:camera-greeting', { detail: { text: line, count } }));
+  }
+
+  function drawDetections(detections) {
+    const w = video.videoWidth, h = video.videoHeight;
+    if (!w || !h) return;
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    ctx.clearRect(0, 0, w, h);
+    detections.forEach(d => {
+      const b = d.boundingBox;
+      if (!b) return;
+      ctx.lineWidth = Math.max(2, w / 320);
+      ctx.strokeStyle = '#55e0b0';
+      ctx.strokeRect(b.originX, b.originY, b.width, b.height);
+    });
+  }
+
+  async function loadDetector() {
+    const vision = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    return FaceDetector.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: CAMERA_CONFIG.modelUrl, delegate: 'CPU' },
+      runningMode: 'VIDEO', minDetectionConfidence: 0.55
+    });
+  }
+
+  async function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      hint.textContent = 'Trình duyệt không hỗ trợ webcam hoặc trang không chạy trên localhost/HTTPS.'; return;
+    }
+    startBtn.disabled = true;
+    setCameraStatus('Đang khởi động', false);
+    hint.textContent = 'Đang xin quyền camera. Hãy chọn Allow/Cho phép trong trình duyệt.';
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      video.srcObject = stream;
+      await video.play();
+      placeholder.hidden = true;
+      ptz = new BrowserPtzAdapter(stream.getVideoTracks()[0]);
+      const p = ptz.getStatus();
+      ptzState.textContent = p.text;
+      const zr = ptz.getZoomRange();
+      if (zr) { zoom.min = zr.min; zoom.max = zr.max; zoom.step = zr.step; zoom.value = zr.min; zoom.disabled = false; }
+      else { zoom.disabled = true; }
+      hint.textContent = 'Camera đang xử lý trực tiếp trên máy. Không ghi video/ảnh xuống ổ đĩa.';
+      detector = await loadDetector();
+      running = true;
+      stopBtn.disabled = false;
+      setCameraStatus('Đang hoạt động', true);
+      presenceState.textContent = 'Đang quét';
+      interaction = new MiloInteraction(greet, text => { presenceState.textContent = text; });
+      scan();
+    } catch (err) {
+      stopCamera();
+      const msg = err && err.name === 'NotAllowedError' ? 'Bạn chưa cấp quyền camera. Hãy cho phép trong cài đặt trình duyệt.' : (err && err.message ? err.message : 'Không thể khởi động camera.');
+      hint.textContent = msg;
+      setCameraStatus('Lỗi camera', false);
+      startBtn.disabled = false;
+    }
+  }
+
+  function scan(now) {
+    if (!running) return;
+    rafId = requestAnimationFrame(scan);
+    if (now - lastDetection < CAMERA_CONFIG.detectionIntervalMs || video.readyState < 2 || !detector) return;
+    lastDetection = now;
+    try {
+      const result = detector.detectForVideo(video, now);
+      const detections = result.detections || [];
+      drawDetections(detections);
+      faceCount.textContent = `${detections.length} ${detections.length > 1 ? 'trẻ/khuôn mặt' : 'trẻ/khuôn mặt'}`;
+      interaction.update(detections.length);
+      window.dispatchEvent(new CustomEvent('milo:camera-presence', { detail: { count: detections.length } }));
+    } catch (e) { console.warn('[MILO Camera] Detection error:', e); }
+  }
+
+  function stopCamera() {
+    running = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = 0;
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null; detector = null; ptz = null; video.srcObject = null;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    placeholder.hidden = false;
+    faceCount.textContent = '0 trẻ'; presenceState.textContent = 'Đã tắt'; ptzState.textContent = 'Chưa kiểm tra';
+    zoom.disabled = true; startBtn.disabled = false; stopBtn.disabled = true;
+    setCameraStatus('Đang tắt', false);
+  }
+
+  startBtn.addEventListener('click', startCamera);
+  stopBtn.addEventListener('click', stopCamera);
+  zoom.addEventListener('input', async () => {
+    if (!ptz) return;
+    try { await ptz.setZoom(zoom.value); } catch (e) { hint.textContent = e.message; zoom.disabled = true; }
+  });
+  window.addEventListener('beforeunload', stopCamera);
+  window.addEventListener('milo:camera-greeting-done', () => { /* reserved for future voice/activity engine */ });
+  setCameraStatus('Đang tắt', false);
+  console.info('[MILO Camera] Ready. Camera remains off until parent clicks Bật camera.');
+})();
