@@ -22,11 +22,22 @@ import urllib.request
 import urllib.error
 import webbrowser
 
+import sys
+
 import milo_brain
 import milo_memory
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-FRONTEND_ROOT = PROJECT_ROOT / "frontend"
+# When packaged as MILO.exe (PyInstaller), the frontend travels inside the
+# bundle (read-only temp), while .env and the brain database must live in
+# a writable folder NEXT TO the exe.
+FROZEN = bool(getattr(sys, "frozen", False))
+if FROZEN:
+    APP_ROOT = Path(sys.executable).resolve().parent
+    FRONTEND_ROOT = Path(sys._MEIPASS) / "frontend"
+else:
+    APP_ROOT = PROJECT_ROOT
+    FRONTEND_ROOT = PROJECT_ROOT / "frontend"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("MILO_PORT", "8765"))
 CHAT_MODEL = os.environ.get("MILO_CHAT_MODEL", "gpt-4o-mini")
@@ -82,7 +93,7 @@ def _provider_model(name):
 
 
 def _load_env_file():
-    env_path = PROJECT_ROOT / ".env"
+    env_path = APP_ROOT / ".env"
     if env_path.exists():
         for line in env_path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
@@ -199,7 +210,7 @@ def _settings_status():
 def _save_env_value(key, value):
     """Write one key into the project .env file and the live environment.
     Empty value removes the key. Keys never leave this machine."""
-    env_path = PROJECT_ROOT / ".env"
+    env_path = APP_ROOT / ".env"
     lines = []
     if env_path.exists():
         lines = env_path.read_text(encoding="utf-8").splitlines()

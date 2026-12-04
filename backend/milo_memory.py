@@ -21,13 +21,20 @@ import time
 from pathlib import Path
 
 import os
+import sys
 
-# Where the brain lives. Default: the project's data/ folder. Parents can
-# move it anywhere (another drive, a synced folder, a USB backup) by
-# setting MILO_DATA_DIR - MILO works fully offline either way.
-DB_PATH = Path(os.environ.get(
-    "MILO_DATA_DIR",
-    str(Path(__file__).resolve().parent.parent / "data"))) / "milo_brain.db"
+# Where the brain lives. Default: the project's data/ folder - or, when
+# running as MILO.exe, a MILO_Data folder next to the exe (writable and
+# easy to back up). Parents can move it anywhere (another drive, a
+# synced folder, a USB backup) by setting MILO_DATA_DIR - MILO works
+# fully offline either way.
+if os.environ.get("MILO_DATA_DIR"):
+    _DATA_DIR = Path(os.environ["MILO_DATA_DIR"])
+elif getattr(sys, "frozen", False):
+    _DATA_DIR = Path(sys.executable).resolve().parent / "MILO_Data"
+else:
+    _DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DB_PATH = _DATA_DIR / "milo_brain.db"
 
 TOPIC_KEYWORDS = {
     "football": ["football", "soccer", "đá bóng", "bóng đá"],
