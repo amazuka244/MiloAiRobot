@@ -11,6 +11,8 @@ export class MiloInteraction {
     this.lastGreetingAt = 0;
     this.wasPresent = false;
     this.greetedThisVisit = false;
+    this.goneSince = 0;      // when the last visit ended (0 = never seen yet)
+    this.goneMs = Infinity;  // how long the child was away before this visit
   }
 
   isInSchedule(now) {
@@ -30,6 +32,7 @@ export class MiloInteraction {
         this.wasPresent = true;
         this.firstSeenAt = now;
         this.greetedThisVisit = false;
+        this.goneMs = this.goneSince ? now - this.goneSince : Infinity;
         this.onStatus('Đã thấy trẻ');
       }
       if (this.wasPresent && !this.greetedThisVisit && now - this.firstSeenAt >= CAMERA_CONFIG.greetingStableMs) {
@@ -39,7 +42,7 @@ export class MiloInteraction {
         if (cooldownPassed || this.isInSchedule(now)) {
           this.greetedThisVisit = true;
           this.lastGreetingAt = now;
-          this.onGreeting(faceCount, this.isInSchedule(now));
+          this.onGreeting(faceCount, this.isInSchedule(now), this.goneMs);
         }
       }
       return;
@@ -51,6 +54,7 @@ export class MiloInteraction {
       if (now - this.absentSince >= CAMERA_CONFIG.absenceGraceMs) {
         this.wasPresent = false;
         this.greetedThisVisit = false;
+        this.goneSince = now;
         this.onStatus('Chưa thấy trẻ');
       }
     } else {

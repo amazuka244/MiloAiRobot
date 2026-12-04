@@ -26,9 +26,25 @@ import { BrowserPtzAdapter } from './ptz-adapter.js';
     status.classList.toggle('off', !active);
   }
 
-  function greet(count, inSchedule) {
+  function greet(count, inSchedule, goneMs) {
     const who = count >= 2 ? 'hai bạn' : 'bạn';
-    const line = inSchedule ? `Đến giờ vui học rồi! MILO chào ${who}. Hôm nay chúng mình chơi gì nhỉ?` : `Ồ, MILO thấy ${who} rồi! Lại đây trò chuyện với MILO nào!`;
+    const hour = new Date().getHours() + new Date().getMinutes() / 60;
+    const awayLong = !isFinite(goneMs) || goneMs > 2 * 60 * 60 * 1000; // away 2h+ (or first time today)
+    let line;
+    if (awayLong && hour >= 13.5 && hour < 18.5) {
+      // Afternoon return - the classic 'back from school' moment.
+      line = count >= 2
+        ? `Hello! Hai bạn đi học về rồi! How was school today? Hôm nay ở trường có gì vui không?`
+        : `Hello! Bạn đi học về rồi! How was school today? Hôm nay ở trường có gì vui không?`;
+    } else if (awayLong && hour >= 5 && hour < 11) {
+      line = `Good morning! MILO chào ${who}! Bạn ngủ dậy rồi à? Hôm nay bạn muốn làm gì nào?`;
+    } else if (awayLong && hour >= 18.5) {
+      line = `Hello! MILO chờ ${who} mãi! Bạn về rồi, kể MILO nghe hôm nay của bạn đi!`;
+    } else if (inSchedule) {
+      line = `Đến giờ trò chuyện rồi! MILO chào ${who}. Hôm nay chúng mình nói chuyện gì nhỉ?`;
+    } else {
+      line = `Ồ, MILO thấy ${who} rồi! Lại đây trò chuyện với MILO nào!`;
+    }
     window.dispatchEvent(new CustomEvent('milo:camera-greeting', { detail: { text: line, count } }));
   }
 
