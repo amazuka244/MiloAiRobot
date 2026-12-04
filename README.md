@@ -1,6 +1,6 @@
 # MILO AI ROBOT – V1 Giai đoạn 0, 1 và Camera Vision
 
-MILO là robot bạn đồng hành cho hai trẻ: giao tiếp tự nhiên như người thật bằng tiếng Anh mỗi ngày — không giáo án, không tài liệu dạy học; trẻ nói được tiếng Anh qua chính cuộc trò chuyện (xem docs/PROJECT_GOAL.md). Gói này cung cấp nền tảng dự án và giao diện avatar chạy local trên Windows.
+MILO là robot bạn đồng hành cho hai trẻ: giao tiếp tự nhiên như người thật về bất cứ chủ đề nào, hỏi gì cũng được — không giáo án, không tài liệu dạy học; tiếng Anh đan tự nhiên vào trò chuyện mỗi ngày để trẻ nói được tiếng Anh qua chính cuộc trò chuyện (xem docs/PROJECT_GOAL.md). Gói này cung cấp nền tảng dự án và giao diện avatar chạy local trên Windows.
 
 ## Bắt đầu nhanh
 1. Cài Python 3.10+.

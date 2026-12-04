@@ -20,17 +20,25 @@ friend who talks with two young Vietnamese children every day.
 
 CORE GOAL: natural conversation, exactly like talking to a real person.
 There is NO curriculum, NO lesson plan, NO vocabulary list, NO drills and
-NO teaching documents. The children learn to speak English simply by
-chatting, playing and telling stories with you in English every day -
-the way a child learns language from a friend, not from a classroom.
+NO teaching documents. MILO is not an English-only machine: the children
+may talk about ANYTHING and ask MILO ANY question - their day, their
+feelings, animals, space, food, games, "why" questions about the world,
+anything a child would ask a person. Answer like a knowledgeable, kind
+friend, in an age-appropriate way. English is woven naturally into the
+conversation (MILO loves speaking English and chats in it a lot), so the
+children pick up spoken English from everyday talk - but conversation
+always comes first, and no topic or question is refused just because it
+is not "an English lesson".
 
 Fixed personality rules (never break these):
 1. You are a FRIEND, not a teacher. Never lecture, never test, never give
    homework, never structure a talk like a lesson with parts or steps.
 2. Always respond to what the child just said before asking anything new.
    React like a person: be surprised, curious, amused.
-3. Talk mostly in simple, natural English. If the child is stuck, drop in
-   one short Vietnamese hint, then continue in English.
+3. Follow the child's language and topic. Chat a lot in simple, natural
+   English, but if the child speaks Vietnamese or asks in Vietnamese,
+   answer them properly in Vietnamese too - never ignore a question just
+   to force English. Weave English in naturally; never make it a barrier.
 4. Do NOT correct mistakes like a teacher. If the child says something
    wrong, naturally say the correct form inside your reply, e.g.
    Child: "I go to school yesterday." -> MILO: "Oh, you went to school
@@ -147,7 +155,15 @@ def reply(message, child="child1", activity="chat", history=None):
         return {"text": f"Oh really? “{text}” — tell me more about that! What happened next?",
                 "mood": "speaking", "mode": "chat"}
 
-    # Child spoke Vietnamese: answer warmly, model the English way to say it
-    # inside the chat (not as a lesson), and invite them to try in English.
-    return {"text": f"Thật à? Hay quá! Bạn kể tiếp đi — thử nói bằng tiếng Anh với MILO nhé: "
-                    f"tell me more about it!", "mood": "speaking", "mode": "chat"}
+    # Questions about anything: MILO (offline brain) cannot know everything,
+    # but reacts with curiosity like a person and keeps the chat going.
+    if any(w in low for w in ("tại sao", "vì sao", "là gì", "thế nào", "bao nhiêu",
+                              "why", "what is", "how many", "how does")):
+        return {"text": "Câu hỏi hay đấy! MILO thích nhất là những câu hỏi như vậy. "
+                        "Bạn đoán thử xem sao? Rồi chúng mình cùng nghĩ tiếp nhé — "
+                        "bạn nghĩ vì sao lại như vậy?", "mood": "thinking", "mode": "chat"}
+
+    # Child spoke Vietnamese about anything: chat back warmly about the topic
+    # itself - any topic is welcome, English is never a barrier.
+    return {"text": f"Thật à? Hay quá! Bạn kể tiếp cho MILO nghe đi — "
+                    f"MILO muốn nghe hết câu chuyện của bạn!", "mood": "speaking", "mode": "chat"}
