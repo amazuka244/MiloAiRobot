@@ -16,6 +16,13 @@
     // asset), fall back to the built-in CSS avatar automatically.
     chameleonImg.addEventListener("error", () => setCharacter("milo"));
   }
+  // Keep the stage's state in sync even when voice-ui changes the
+  // avatar directly (so the chameleon image gets the same expressions).
+  const avatarEl = document.getElementById("avatar");
+  if (avatarEl && stage) {
+    new MutationObserver(() => { stage.dataset.miloState = avatarEl.dataset.state || "idle"; })
+      .observe(avatarEl, { attributes: true, attributeFilter: ["data-state"] });
+  }
   let savedChar = "chameleon";
   try { savedChar = localStorage.getItem("milo-character") || "chameleon"; } catch (_) {}
   setCharacter(savedChar);
@@ -39,6 +46,7 @@
   };
 
   function setState(state) {
+    if (stage) stage.dataset.miloState = state;
     avatar.dataset.state = state;
     const item = stateLabels[state] || stateLabels.idle;
     statePill.querySelector("span").textContent = item[0];

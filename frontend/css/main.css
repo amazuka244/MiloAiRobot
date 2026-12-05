@@ -296,3 +296,24 @@ button:active{transform:translateY(0)}
 .avatar-stage.character-chameleon .avatar,.avatar-stage.character-chameleon .avatar-shadow{display:none}
 .avatar-stage.character-chameleon .stage-caption{color:#3d6b52}
 #characterToggle{padding:8px 12px;font-size:11px}
+
+/* ---- Real expressions & movement ---- */
+/* CSS avatar: blink every few seconds (eyes close briefly) */
+.avatar .eye{animation:blink 4.6s infinite}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}
+#avatar[data-state="speaking"] .eye{animation:none}
+#avatar[data-state="happy"] .arm-right{animation:wave 1s ease-in-out infinite}
+@keyframes wave{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(-75deg) translateY(-8px)}}
+
+/* Chameleon: the static image gets a living face through motion + colour.
+   The stage mirrors MILO's state in data-milo-state (app.js). */
+.avatar-stage[data-milo-state="speaking"] .chameleon-img{animation:chamSpeak .32s ease-in-out infinite alternate;filter:drop-shadow(0 18px 22px rgba(46,80,60,.28)) drop-shadow(0 0 18px rgba(56,182,207,.45))}
+@keyframes chamSpeak{from{transform:scale(1) translateY(0)}to{transform:scale(1.045) translateY(-4px)}}
+.avatar-stage[data-milo-state="happy"] .chameleon-img{animation:chamHappy .7s ease-in-out infinite;filter:drop-shadow(0 18px 22px rgba(46,80,60,.28)) drop-shadow(0 0 20px rgba(242,114,182,.5))}
+@keyframes chamHappy{0%,100%{transform:translateY(0) rotate(0deg)}30%{transform:translateY(-16px) rotate(2.5deg)}60%{transform:translateY(0) rotate(-2deg)}}
+.avatar-stage[data-milo-state="sad"] .chameleon-img{animation:chamSad 4s ease-in-out infinite;filter:grayscale(.45) brightness(.93) drop-shadow(0 14px 18px rgba(46,80,60,.25))}
+@keyframes chamSad{0%,100%{transform:translateY(4px) rotate(-1.5deg)}50%{transform:translateY(8px) rotate(-1.5deg)}}
+.avatar-stage[data-milo-state="thinking"] .chameleon-img{animation:chamThink 2.2s ease-in-out infinite}
+@keyframes chamThink{0%,100%{transform:rotate(0deg)}50%{transform:rotate(-4deg) translateY(-3px)}}
+.avatar-stage[data-milo-state="listening"] .chameleon-img{animation:chamListen 1.6s ease-in-out infinite;filter:drop-shadow(0 18px 22px rgba(46,80,60,.28)) drop-shadow(0 0 16px rgba(47,191,155,.5))}
+@keyframes chamListen{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}

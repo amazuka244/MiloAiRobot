@@ -91,13 +91,16 @@ class MiloPet:
         # Character image: the chameleon Richard chose (transparent PNG).
         # Falls back to the drawn face if the image is missing.
         self.photo = None
-        img_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                "milo-chameleon.png")
-        if os.path.exists(img_path):
-            try:
-                self.photo = tk.PhotoImage(file=img_path)
-            except Exception:
-                self.photo = None
+        self.photo_big = None
+        here = os.path.dirname(os.path.abspath(__file__))
+        for attr, name in (("photo", "milo-chameleon.png"),
+                           ("photo_big", "milo-chameleon-big.png")):
+            path = os.path.join(here, name)
+            if os.path.exists(path):
+                try:
+                    setattr(self, attr, tk.PhotoImage(file=path))
+                except Exception:
+                    setattr(self, attr, None)
         self.state = "idle"      # idle | listening | speaking | happy | sad
         self.wandering = True
         self.target = None
@@ -127,9 +130,27 @@ class MiloPet:
         c.delete("all")
         bob = int(math.sin(self.bob) * 3)
         if self.photo is not None:
-            # Chameleon: gentle bob + a happy wiggle while speaking.
-            wiggle = int(math.sin(self.bob * 2.2) * 4) if self.state == "speaking" else 0
-            c.create_image(W // 2 + wiggle, H // 2 + bob, image=self.photo)
+            # Chameleon expressions (the image itself is static, so the
+            # feeling comes from motion, size and a status line):
+            # speaking = rhythmic pulse (swap to the bigger image),
+            # happy = big bouncy hops, sad = low and slow, listening = lean in.
+            if self.state == "speaking":
+                img = self.photo_big if (self.photo_big and int(self.bob * 3) % 2 == 0) else self.photo
+                wiggle = int(math.sin(self.bob * 2.2) * 4)
+                c.create_image(W // 2 + wiggle, H // 2 + bob, image=img)
+            elif self.state == "happy":
+                hop = -abs(int(math.sin(self.bob * 2.4) * 16))
+                c.create_image(W // 2, H // 2 + hop, image=self.photo)
+            elif self.state == "sad":
+                c.create_image(W // 2, H // 2 + 10 + bob // 2, image=self.photo)
+            else:
+                zoom = self.photo_big if (self.state == "listening" and self.photo_big) else self.photo
+                c.create_image(W // 2, H // 2 + bob, image=zoom)
+            mood = {"idle": "", "listening": "đang nghe…", "speaking": "đang nói…",
+                    "happy": "đang vui!", "sad": "đang dỗi…"}[self.state]
+            if mood:
+                c.create_text(W // 2, H - 16, text=mood, font=("Segoe UI", 11, "bold"),
+                              fill="#2f6b52")
             return
         cx, top = W // 2, 26 + bob
         now = time.time()
