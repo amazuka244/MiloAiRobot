@@ -328,3 +328,10 @@ button:active{transform:translateY(0)}
 .visitor-row{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .visitor-row span:nth-child(2){flex:1}
 .visitor-avatar{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#2fbf9b,#38b6cf);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+
+#chameleon3d{position:absolute;inset:0;display:none;touch-action:none;cursor:grab}
+#chameleon3d canvas{display:block}
+#chameleon3d:active{cursor:grabbing}
+.avatar-stage.character-3d #chameleon3d{display:block}
+.avatar-stage.character-3d .avatar,.avatar-stage.character-3d .avatar-shadow,.avatar-stage.character-3d .chameleon-img{display:none}
+.avatar-stage.character-3d #chameleonTilt{display:none}
