@@ -2,6 +2,26 @@
   const $ = (id) => document.getElementById(id);
   const avatar = $("avatar");
   const statePill = $("statePill");
+  const stage = $("avatarStage");
+  const chameleonImg = $("chameleonImg");
+  const charBtn = $("characterToggle");
+  function setCharacter(name) {
+    const useCham = name === "chameleon";
+    if (stage) stage.classList.toggle("character-chameleon", useCham);
+    if (charBtn) charBtn.textContent = useCham ? "🦎 Tắc kè" : "👦 Bạn MILO";
+    try { localStorage.setItem("milo-character", name); } catch (_) {}
+  }
+  if (chameleonImg) {
+    // If the PNG is missing (e.g. a GitHub checkout without the binary
+    // asset), fall back to the built-in CSS avatar automatically.
+    chameleonImg.addEventListener("error", () => setCharacter("milo"));
+  }
+  let savedChar = "chameleon";
+  try { savedChar = localStorage.getItem("milo-character") || "chameleon"; } catch (_) {}
+  setCharacter(savedChar);
+  if (charBtn) charBtn.addEventListener("click", () => {
+    setCharacter(stage && stage.classList.contains("character-chameleon") ? "milo" : "chameleon");
+  });
   const caption = $("avatarCaption");
   const miloText = $("miloText");
   const toast = $("toast");

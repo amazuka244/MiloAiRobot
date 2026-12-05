@@ -290,3 +290,9 @@ button:active{transform:translateY(0)}
 .ocr-controls .primary-button{justify-self:start}
 .ocr-file-label{font-size:11px;color:#3a68c9;cursor:pointer;text-decoration:underline}
 #ocrResult{color:#1d8a64;font-weight:600}
+
+.chameleon-img{position:relative;z-index:2;height:88%;max-height:380px;width:auto;display:none;filter:drop-shadow(0 18px 22px rgba(46,80,60,.28));animation:float 3.6s ease-in-out infinite}
+.avatar-stage.character-chameleon .chameleon-img{display:block}
+.avatar-stage.character-chameleon .avatar,.avatar-stage.character-chameleon .avatar-shadow{display:none}
+.avatar-stage.character-chameleon .stage-caption{color:#3d6b52}
+#characterToggle{padding:8px 12px;font-size:11px}

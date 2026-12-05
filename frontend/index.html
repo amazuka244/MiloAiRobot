@@ -27,12 +27,16 @@
       <section class="stage-card">
         <div class="stage-head">
           <div><span class="eyebrow">YOUR FRIEND IS HERE</span><h1>Xin chào! Mình là MILO</h1></div>
-          <span id="statePill" class="state-pill"><i></i><span>Đang chờ</span></span>
+          <span style="display:flex;gap:8px;align-items:center">
+            <button id="characterToggle" class="secondary-button" title="Đổi nhân vật giữa tắc kè và bạn MILO">🦎 Tắc kè</button>
+            <span id="statePill" class="state-pill"><i></i><span>Đang chờ</span></span>
+          </span>
         </div>
 
         <div class="avatar-stage" id="avatarStage">
           <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
           <div class="cloud cloud-a"></div><div class="cloud cloud-b"></div>
+          <img id="chameleonImg" class="chameleon-img" src="images/milo-chameleon.png" alt="MILO - chú tắc kè thám hiểm">
           <div class="spark spark-a">✦</div><div class="spark spark-b">✧</div>
           <div class="avatar" id="avatar" data-state="idle" aria-label="Nhân vật MILO">
             <div class="antenna"><span></span></div>
