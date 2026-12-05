@@ -239,7 +239,10 @@
   // --- recognition loop --------------------------------------------------
 
   async function recognizeOnce() {
-    if (recognizing || enrolling || !profiles.length) return;
+    if (recognizing || enrolling) return;
+    // With no enrolled profiles, recognition still runs when the
+    // visitors feature is on: unknown faces are its raw material.
+    if (!profiles.length && !window.MiloVisitorsEnabled) return;
     if (!video || video.readyState < 2 || !video.videoWidth) return;
     if (!await ensureLoaded()) return;
     recognizing = true;
@@ -256,6 +259,10 @@
       }
       if (!primary || !primary.descriptor) return;
       const match = bestMatch(Array.from(primary.descriptor), profiles, MATCH_THRESHOLD);
+      // Raw material for the visitors feature (unknown faces included).
+      window.dispatchEvent(new CustomEvent('milo:face-sample', {
+        detail: { descriptor: Array.from(primary.descriptor),
+                  matchedName: match ? match.name : null } }));
       const { name, changed } = tracker.push(match ? match.name : null);
       if (changed) setIdentity(name, true);
     } catch (e) {

@@ -32,6 +32,7 @@ import math
 import os
 import threading
 import urllib.request
+import uuid
 import urllib.error
 import webbrowser
 from datetime import datetime
@@ -442,6 +443,81 @@ def _save_faces(faces):
     tmp.replace(path)
 
 
+# ---------------------------------------------------------------------------
+# Regular visitors — people who often come to the house.
+#
+# Same privacy model as the face profiles: only a 128-number face
+# descriptor is stored (data/visitors.json, on this machine only), never
+# a photo. A visitor starts unnamed ("Người không tên"); when MILO hears
+# someone call them by name while they are on camera, the name is
+# attached to their face automatically. Parents can rename or delete a
+# visitor from the panel at any time.
+# ---------------------------------------------------------------------------
+VISITORS_LOCK = threading.Lock()
+VISITOR_MATCH_THRESHOLD = 0.6
+
+
+def _visitors_path():
+    return _faces_path().with_name("visitors.json")
+
+
+def _load_visitors():
+    try:
+        data = json.loads(_visitors_path().read_text(encoding="utf-8"))
+        raw = data.get("visitors", []) if isinstance(data, dict) else []
+    except Exception:
+        raw = []
+    out = []
+    for v in raw:
+        if (isinstance(v, dict) and isinstance(v.get("id"), str)
+                and _valid_descriptor(v.get("descriptor"))):
+            out.append({"id": v["id"], "name": v.get("name") or None,
+                        "descriptor": [float(x) for x in v["descriptor"]],
+                        "first_seen": v.get("first_seen"),
+                        "last_seen": v.get("last_seen"),
+                        "days": list(v.get("days") or []),
+                        "sightings": int(v.get("sightings") or 0),
+                        "created": v.get("created")})
+    return out
+
+
+def _save_visitors(visitors):
+    path = _visitors_path()
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({"visitors": visitors}, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _visitor_public(v):
+    return {"id": v["id"], "name": v.get("name"),
+            "first_seen": v.get("first_seen"), "last_seen": v.get("last_seen"),
+            "visits": len(v.get("days") or []), "sightings": v.get("sightings", 0),
+            "created": v.get("created")}
+
+
+def _descriptor_distance(a, b):
+    return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)))
+
+
+def _match_visitor(descriptor, visitors):
+    best, best_d = None, None
+    for v in visitors:
+        d = _descriptor_distance(descriptor, v["descriptor"])
+        if best_d is None or d < best_d:
+            best, best_d = v, d
+    if best is not None and best_d < VISITOR_MATCH_THRESHOLD:
+        return best, best_d
+    return None, best_d
+
+
+def _touch_visitor(v):
+    today = datetime.now().date().isoformat()
+    if today not in (v.get("days") or []):
+        v.setdefault("days", []).append(today)
+    v["sightings"] = int(v.get("sightings") or 0) + 1
+    v["last_seen"] = datetime.now().isoformat(timespec="seconds")
+
+
 class MiloHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(FRONTEND_ROOT), **kwargs)
@@ -473,6 +549,9 @@ class MiloHandler(SimpleHTTPRequestHandler):
             return {}
 
     def do_GET(self):
+        if self.path == "/api/visitors":
+            return self._send_json({"ok": True,
+                                    "visitors": [_visitor_public(v) for v in _load_visitors()]})
         if self.path == "/api/faces":
             # The browser matcher needs the descriptors; the panel uses
             # name + created. Everything stays on this machine.
@@ -514,6 +593,15 @@ class MiloHandler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_DELETE(self):
+        if self.path.startswith("/api/visitors/"):
+            vid = unquote(self.path[len("/api/visitors/"):]).strip()
+            with VISITORS_LOCK:
+                visitors = _load_visitors()
+                kept = [v for v in visitors if v["id"] != vid]
+                if len(kept) == len(visitors):
+                    return self._send_json({"ok": False, "error": "Không tìm thấy người này."}, status=404)
+                _save_visitors(kept)
+            return self._send_json({"ok": True})
         if self.path.startswith("/api/faces/"):
             name = unquote(self.path[len("/api/faces/"):]).strip()
             if not name:
@@ -534,6 +622,50 @@ class MiloHandler(SimpleHTTPRequestHandler):
         return self._send_json({"ok": False, "error": "Not found"}, status=404)
 
     def do_POST(self):
+        if self.path == "/api/visitors":
+            data = self._read_json()
+            if not _valid_descriptor(data.get("descriptor")):
+                return self._send_json({"ok": False, "error": "Thiếu dữ liệu khuôn mặt."}, status=400)
+            now = datetime.now().isoformat(timespec="seconds")
+            with VISITORS_LOCK:
+                visitors = _load_visitors()
+                entry = {"id": "v" + uuid.uuid4().hex[:10], "name": None,
+                         "descriptor": [float(x) for x in data["descriptor"]],
+                         "first_seen": now, "last_seen": now,
+                         "days": [datetime.now().date().isoformat()],
+                         "sightings": 1, "created": now}
+                visitors.append(entry)
+                _save_visitors(visitors)
+            return self._send_json({"ok": True, "visitor": _visitor_public(entry)})
+        if self.path == "/api/visitors/sighting":
+            data = self._read_json()
+            if not _valid_descriptor(data.get("descriptor")):
+                return self._send_json({"ok": False, "error": "Thiếu dữ liệu khuôn mặt."}, status=400)
+            with VISITORS_LOCK:
+                visitors = _load_visitors()
+                match, dist = _match_visitor(data["descriptor"], visitors)
+                if match is None:
+                    return self._send_json({"ok": True, "matched": False,
+                                            "distance": None if dist is None else round(dist, 3)})
+                _touch_visitor(match)
+                _save_visitors(visitors)
+            return self._send_json({"ok": True, "matched": True,
+                                    "visitor": _visitor_public(match),
+                                    "distance": round(dist, 3)})
+        if self.path.startswith("/api/visitors/") and self.path.endswith("/name"):
+            vid = unquote(self.path[len("/api/visitors/"):-len("/name")]).strip("/")
+            data = self._read_json()
+            name = (data.get("name") or "").strip()
+            if not name:
+                return self._send_json({"ok": False, "error": "Tên trống."}, status=400)
+            with VISITORS_LOCK:
+                visitors = _load_visitors()
+                target = next((v for v in visitors if v["id"] == vid), None)
+                if target is None:
+                    return self._send_json({"ok": False, "error": "Không tìm thấy người này."}, status=404)
+                target["name"] = name
+                _save_visitors(visitors)
+            return self._send_json({"ok": True, "visitor": _visitor_public(target)})
         if self.path == "/api/faces":
             payload = self._read_json()
             name = str(payload.get("name") or "").strip()

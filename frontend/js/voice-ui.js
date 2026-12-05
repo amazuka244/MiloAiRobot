@@ -47,6 +47,8 @@ function speak(text, mood, fromNudge = false) {
 
 async function handleChildSpeech(text) {
   nudge.cancel();
+  // Visitors listen for names being called ("Chào cô Lan!").
+  window.dispatchEvent(new CustomEvent('milo:child-speech', { detail: { text } }));
   $('transcript').textContent = `Trẻ nói: “${text}”`;
   const avatar = $('avatar');
   if (avatar) avatar.dataset.state = 'thinking';
