@@ -5,13 +5,13 @@
   const stage = $("avatarStage");
   const chameleonImg = $("chameleonImg");
   const charBtn = $("characterToggle");
-  const CHARACTERS = ["chameleon3d", "chameleon", "milo"];
-  const CHAR_LABELS = { chameleon3d: "🦎 Tắc kè 3D", chameleon: "🦎 Tắc kè 2D", milo: "👦 Bạn MILO" };
+  const CHARACTERS = ["chameleon", "milo"];
+  const CHAR_LABELS = { chameleon: "🦎 Tắc kè", milo: "👦 Bạn MILO" };
   function setCharacter(name) {
-    if (!CHARACTERS.includes(name)) name = "chameleon3d";
+    if (!CHARACTERS.includes(name)) name = "chameleon";
     if (stage) {
       stage.classList.toggle("character-chameleon", name === "chameleon");
-      stage.classList.toggle("character-3d", name === "chameleon3d");
+      stage.classList.remove("character-3d");
     }
     if (charBtn) charBtn.textContent = CHAR_LABELS[name];
     try { localStorage.setItem("milo-character", name); } catch (_) {}
@@ -28,15 +28,37 @@
     new MutationObserver(() => { stage.dataset.miloState = avatarEl.dataset.state || "idle"; })
       .observe(avatarEl, { attributes: true, attributeFilter: ["data-state"] });
   }
-  let savedChar = "chameleon3d";
-  try { savedChar = localStorage.getItem("milo-character") || "chameleon3d"; } catch (_) {}
-  // Old saved value "chameleon" (2D) stays valid; anything else -> 3D.
+  let savedChar = "chameleon";
+  try { savedChar = localStorage.getItem("milo-character") || "chameleon"; } catch (_) {}
   setCharacter(savedChar);
   if (charBtn) charBtn.addEventListener("click", () => {
-    const cur = stage && stage.classList.contains("character-chameleon") ? "chameleon"
-      : stage && stage.classList.contains("character-3d") ? "chameleon3d" : "milo";
+    const cur = stage && stage.classList.contains("character-chameleon") ? "chameleon" : "milo";
     setCharacter(CHARACTERS[(CHARACTERS.indexOf(cur) + 1) % CHARACTERS.length]);
   });
+  // 2.5D life for the real artwork: the chameleon tilts in 3D toward the
+  // child on camera (or the mouse), so it feels present without losing
+  // the original drawing. The tilt lives on the wrapper; the image
+  // itself keeps its per-state animations.
+  const tiltEl = document.getElementById("chameleonTilt");
+  let tiltX = 0, tiltY = 0, targetTiltX = 0, targetTiltY = 0;
+  if (tiltEl) {
+    window.addEventListener("milo:face-position", (e) => {
+      if (!e.detail || !e.detail.count) return;
+      targetTiltY = (0.5 - e.detail.cx) * 22;
+      targetTiltX = (e.detail.cy - 0.45) * 14;
+    });
+    if (stage) stage.addEventListener("pointermove", (e) => {
+      const r = stage.getBoundingClientRect();
+      targetTiltY = ((e.clientX - r.left) / r.width - 0.5) * 18;
+      targetTiltX = -((e.clientY - r.top) / r.height - 0.5) * 12;
+    });
+    (function tiltLoop() {
+      tiltX += (targetTiltX - tiltX) * 0.08;
+      tiltY += (targetTiltY - tiltY) * 0.08;
+      tiltEl.style.transform = `perspective(700px) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg)`;
+      requestAnimationFrame(tiltLoop);
+    })();
+  }
   const caption = $("avatarCaption");
   const miloText = $("miloText");
   const toast = $("toast");
