@@ -317,3 +317,10 @@ button:active{transform:translateY(0)}
 @keyframes chamThink{0%,100%{transform:rotate(0deg)}50%{transform:rotate(-4deg) translateY(-3px)}}
 .avatar-stage[data-milo-state="listening"] .chameleon-img{animation:chamListen 1.6s ease-in-out infinite;filter:drop-shadow(0 18px 22px rgba(46,80,60,.28)) drop-shadow(0 0 16px rgba(47,191,155,.5))}
 @keyframes chamListen{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+
+#chameleon3d{position:absolute;inset:0;display:none}
+#chameleon3d canvas{display:block}
+.avatar-stage.character-3d #chameleon3d{display:block}
+.avatar-stage.character-3d .avatar,.avatar-stage.character-3d .avatar-shadow,.avatar-stage.character-3d .chameleon-img{display:none}
+.avatar-stage.character-chameleon .chameleon-img{display:block}
+.avatar-stage:not(.character-3d):not(.character-chameleon) .chameleon-img{display:none}

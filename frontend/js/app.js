@@ -5,10 +5,15 @@
   const stage = $("avatarStage");
   const chameleonImg = $("chameleonImg");
   const charBtn = $("characterToggle");
+  const CHARACTERS = ["chameleon3d", "chameleon", "milo"];
+  const CHAR_LABELS = { chameleon3d: "🦎 Tắc kè 3D", chameleon: "🦎 Tắc kè 2D", milo: "👦 Bạn MILO" };
   function setCharacter(name) {
-    const useCham = name === "chameleon";
-    if (stage) stage.classList.toggle("character-chameleon", useCham);
-    if (charBtn) charBtn.textContent = useCham ? "🦎 Tắc kè" : "👦 Bạn MILO";
+    if (!CHARACTERS.includes(name)) name = "chameleon3d";
+    if (stage) {
+      stage.classList.toggle("character-chameleon", name === "chameleon");
+      stage.classList.toggle("character-3d", name === "chameleon3d");
+    }
+    if (charBtn) charBtn.textContent = CHAR_LABELS[name];
     try { localStorage.setItem("milo-character", name); } catch (_) {}
   }
   if (chameleonImg) {
@@ -23,11 +28,14 @@
     new MutationObserver(() => { stage.dataset.miloState = avatarEl.dataset.state || "idle"; })
       .observe(avatarEl, { attributes: true, attributeFilter: ["data-state"] });
   }
-  let savedChar = "chameleon";
-  try { savedChar = localStorage.getItem("milo-character") || "chameleon"; } catch (_) {}
+  let savedChar = "chameleon3d";
+  try { savedChar = localStorage.getItem("milo-character") || "chameleon3d"; } catch (_) {}
+  // Old saved value "chameleon" (2D) stays valid; anything else -> 3D.
   setCharacter(savedChar);
   if (charBtn) charBtn.addEventListener("click", () => {
-    setCharacter(stage && stage.classList.contains("character-chameleon") ? "milo" : "chameleon");
+    const cur = stage && stage.classList.contains("character-chameleon") ? "chameleon"
+      : stage && stage.classList.contains("character-3d") ? "chameleon3d" : "milo";
+    setCharacter(CHARACTERS[(CHARACTERS.indexOf(cur) + 1) % CHARACTERS.length]);
   });
   const caption = $("avatarCaption");
   const miloText = $("miloText");
