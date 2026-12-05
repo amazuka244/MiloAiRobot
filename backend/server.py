@@ -485,6 +485,19 @@ class MiloHandler(SimpleHTTPRequestHandler):
                 return self._send_json({"ok": True, "profile": milo_memory.profile(child)})
             except Exception as e:
                 return self._send_json({"ok": False, "error": str(e)}, status=500)
+        if self.path.startswith("/api/diary/"):
+            from urllib.parse import urlparse, parse_qs
+            parts = self.path.split("/")
+            child = parts[3] if len(parts) > 3 else ""
+            if child not in ("child1", "child2"):
+                return self._send_json({"ok": False, "error": "Unknown child"}, status=404)
+            q = parse_qs(urlparse(self.path).query)
+            date = (q.get("date") or [None])[0]
+            if self.path.endswith("/summary"):
+                return self._send_json({"ok": True,
+                                        "summary": milo_memory.daily_summary(child, date)})
+            return self._send_json({"ok": True,
+                                    "entries": milo_memory.get_daily(child, date)})
         if self.path == "/api/status":
             provider = _provider()
             return self._send_json({
@@ -537,6 +550,14 @@ class MiloHandler(SimpleHTTPRequestHandler):
                 faces.append(entry)
                 _save_faces(faces)
             return self._send_json({"ok": True, "face": entry})
+        if self.path == "/api/diary":
+            payload = self._read_json()
+            child = payload.get("child", "child1")
+            if child not in ("child1", "child2"):
+                return self._send_json({"ok": False, "error": "Unknown child"}, status=400)
+            milo_memory.log_daily(child, payload.get("kind", "seen"),
+                                  payload.get("text", ""))
+            return self._send_json({"ok": True})
         if self.path == "/api/settings":
             payload = self._read_json()
             provider = str(payload.get("provider", "")).strip().lower()
@@ -578,6 +599,10 @@ class MiloHandler(SimpleHTTPRequestHandler):
             history = payload.get("history") or []
             try:
                 milo_memory.learn(child, "user", message)
+                milo_memory.log_daily(child, "heard", message)
+                for kind, value in milo_memory.extract_facts(message):
+                    if kind in ("likes", "dislikes", "pet"):
+                        milo_memory.log_daily(child, "learned", f"{kind}: {value}")
                 mem_profile = milo_memory.profile(child)
             except Exception:
                 mem_profile = None
@@ -587,6 +612,7 @@ class MiloHandler(SimpleHTTPRequestHandler):
                     text = CHAT_FUNCTIONS[provider](message, child, activity, history)
                     try:
                         milo_memory.learn(child, "assistant", text)
+                        milo_memory.log_daily(child, "said", text)
                     except Exception:
                         pass
                     return self._send_json({"ok": True, "text": text,
@@ -605,6 +631,7 @@ class MiloHandler(SimpleHTTPRequestHandler):
                                       history=history, memory=mem_profile)
             try:
                 milo_memory.learn(child, "assistant", result.get("text", ""))
+                milo_memory.log_daily(child, "said", result.get("text", ""))
             except Exception:
                 pass
             result.update({"ok": True, "engine": "offline-fallback"})

@@ -15,6 +15,7 @@ function currentActivity() {
   return el ? el.dataset.activity : 'chat';
 }
 const nudge = new MiloNudge((line) => speak(line.text, line.mood, true));
+window.MiloCurrentChild = currentChild; // shared by diary.js / ocr.js
 window.MiloNudgeCancel = () => nudge.cancel();
 
 function speak(text, mood, fromNudge = false) {
@@ -52,6 +53,7 @@ async function handleChildSpeech(text) {
   try {
     const data = await ai.chat(text, { child: currentChild(), activity: currentActivity() });
     refreshBrain();
+    if (window.MiloRefreshDiary) window.MiloRefreshDiary();
     $('aiEngine').textContent = data.engine === 'meta' ? 'Muse (Meta API)' : data.engine === 'openai' ? 'OpenAI' : 'Não dự phòng (offline)';
     speak(data.text, data.mood);
   } catch (e) {
@@ -89,6 +91,11 @@ window.addEventListener('beforeunload', () => voice.stop());
 // cancel it if the child walks away (presence lost).
 window.addEventListener('milo:camera-greeting', () => nudge.arm());
 window.addEventListener('milo:context-question', (e) => { if (e.detail && e.detail.text) speak(e.detail.text, 'speaking'); });
+window.addEventListener('milo:context-question', (e) => {
+  if (!e.detail || !e.detail.context) return;
+  fetch('/api/diary', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ child: currentChild(), kind: 'seen', text: `Bé: ${e.detail.context}` }) }).catch(() => {});
+});
 window.addEventListener('milo:camera-presence', (e) => { if (!e.detail || e.detail.count === 0) nudge.cancel(); });
 
 async function refreshBrain() {

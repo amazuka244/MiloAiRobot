@@ -76,6 +76,9 @@ def _db(path=None):
     CREATE TABLE IF NOT EXISTS active_hours (
         child_id TEXT, hour INTEGER, count INTEGER DEFAULT 0,
         PRIMARY KEY (child_id, hour));
+    CREATE TABLE IF NOT EXISTS daily_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, child_id TEXT, date TEXT,
+        kind TEXT, text TEXT, ts REAL);
     """)
     return conn
 
@@ -206,6 +209,72 @@ def memory_note(child, path=None):
     return ("What you (MILO) remember about this child from your past "
             "conversations - use it naturally, like a friend who remembers: "
             + " ".join(bits))
+
+
+DAILY_KINDS = {
+    "heard": "Nghe",    # what the child said (MILO heard)
+    "said": "MILO nói", # what MILO said back
+    "learned": "Học được",  # a fact MILO learned about the child
+    "seen": "Nhìn thấy",    # something the camera saw the child doing/with
+    "read": "Đọc chữ",      # text MILO read for the child (OCR)
+}
+
+
+def log_daily(child, kind, text, path=None, date=None):
+    """Save one daily-life event: learned / heard / seen / read.
+    date is YYYY-MM-DD (local); defaults to today."""
+    import datetime as _dt
+    if kind not in DAILY_KINDS:
+        return
+    text = (text or "").strip()
+    if not text:
+        return
+    conn = _db(path)
+    try:
+        d = date or _dt.datetime.now().strftime("%Y-%m-%d")
+        conn.execute("INSERT INTO daily_log (child_id, date, kind, text, ts) "
+                     "VALUES (?,?,?,?,?)", (child, d, kind, text[:500], time.time()))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_daily(child, date=None, path=None, limit=100):
+    """All diary entries of one child for one day, oldest first."""
+    import datetime as _dt
+    d = date or _dt.datetime.now().strftime("%Y-%m-%d")
+    conn = _db(path)
+    try:
+        rows = conn.execute(
+            "SELECT kind, text, ts FROM daily_log WHERE child_id=? AND date=? "
+            "ORDER BY ts LIMIT ?", (child, d, limit)).fetchall()
+        return [{"kind": k, "label": DAILY_KINDS.get(k, k), "text": tx, "ts": ts}
+                for k, tx, ts in rows]
+    finally:
+        conn.close()
+
+
+def daily_summary(child, date=None, path=None):
+    """Short 'what happened today' summary, built from the diary + topics."""
+    entries = get_daily(child, date, path)
+    counts = {}
+    for e in entries:
+        counts[e["kind"]] = counts.get(e["kind"], 0) + 1
+    p = profile(child, path)
+    topics = p["personality"].get("favourite_topics", [])
+    bits = []
+    if counts.get("heard"):
+        bits.append(f"bé đã nói chuyện {counts['heard']} lần")
+    if counts.get("learned"):
+        bits.append(f"MILO học được {counts['learned']} điều mới")
+    if counts.get("seen"):
+        bits.append(f"thấy bé làm {counts['seen']} việc qua camera")
+    if counts.get("read"):
+        bits.append(f"đọc giúp bé {counts['read']} đoạn chữ")
+    if topics:
+        bits.append("chủ đề hay nhắc: " + ", ".join(topics))
+    return {"date": date, "entries": len(entries), "counts": counts,
+            "summary": "Hôm nay " + ("; ".join(bits) if bits else "chưa có gì được ghi lại") + "."}
 
 
 def wipe(child, path=None):

@@ -113,6 +113,14 @@
             <div><small>Nhận diện</small><b id="ageState">—</b></div>
             <div><small>Danh tính</small><b id="identityState">—</b></div>
           </div>
+          <div class="ocr-controls">
+            <button id="ocrBtn" class="primary-button">📖 Đọc chữ trước camera</button>
+            <label class="ocr-file-label">hoặc chọn ảnh có chữ
+              <input id="ocrFile" type="file" accept="image/*" hidden>
+            </label>
+            <span id="ocrStatus" class="tiny-note">Đưa sách / thẻ chữ ra trước camera rồi bấm Đọc chữ — MILO đọc to cho bé nghe.</span>
+            <p id="ocrResult" class="tiny-note"></p>
+          </div>
           <div class="ptz-controls">
             <label for="cameraZoom">Zoom (nếu webcam hỗ trợ)</label>
             <input id="cameraZoom" type="range" min="1" max="1" step="0.1" value="1" disabled>
@@ -169,6 +177,18 @@
           <div id="faceProfileList" class="tiny-note">Đang đọc hồ sơ…</div>
         </section>
 
+        <section class="panel diary-panel">
+          <div class="panel-title"><div><span class="eyebrow">NHẬT KÝ MỖI NGÀY</span><h2>Hôm nay bé học được gì?</h2></div><span class="panel-icon">✎</span></div>
+          <p class="muted">MILO tự ghi lại mỗi ngày: bé nói gì, MILO nói gì, học được điều gì mới, camera thấy bé làm gì, và chữ nào MILO đã đọc giúp bé.</p>
+          <p id="diarySummary" class="tiny-note">Đang đọc nhật ký…</p>
+          <div class="diary-nav camera-actions">
+            <button id="diaryPrevBtn" class="secondary-button">← Hôm qua</button>
+            <button id="diaryTodayBtn" class="secondary-button">Hôm nay</button>
+            <button id="diaryNextBtn" class="secondary-button">Ngày sau →</button>
+          </div>
+          <ul id="diaryList" class="diary-list"></ul>
+        </section>
+
         <section class="panel quick-panel">
           <div class="panel-title"><div><span class="eyebrow">QUICK TEST</span><h2>Thử nói chuyện</h2></div><span class="panel-icon">✎</span></div>
           <label class="input-label" for="testInput">Nhập câu để kiểm tra giao diện (gửi qua AI ở G3)</label>
@@ -192,5 +212,7 @@
   <script type="module" src="js/voice-ui.js"></script>
   <script type="module" src="js/robot3d.js"></script>
   <script type="module" src="js/settings.js"></script>
+  <script type="module" src="js/diary.js"></script>
+  <script type="module" src="js/ocr.js"></script>
 </body>
 </html>
