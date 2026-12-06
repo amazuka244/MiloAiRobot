@@ -184,6 +184,16 @@ khối, bỏ `-q` để pip hiện tiến trình, thêm kiểm tra cổng 8765 (
 chiếm thì báo rõ "chạy stop.bat trước" rồi dừng, không crash), in
 `Python: ...` và mã lỗi khi server dừng để dễ chẩn đoán.
 
+**20:04 — "Mở run ko chạy, phải mở run ở desktop mới chạy".** Nguyên
+nhân thật là 2 cái gộp lại: (1) `run.bat` mới gặp cổng 8765 đang bị
+server cũ chiếm thì in `[LOI]` rồi thoát luôn (đúng thiết kế nhưng nhìn
+như "không chạy"); (2) file `run.bat` trên Desktop của Richard là bản
+cũ (không có kiểm tra cổng, không tự cài giọng) nên chạy nó thì vẫn là
+code cũ, giọng vẫn rô-bốt. Đã sửa: `run.bat` mới tự tắt server cũ đang
+chiếm cổng 8765 rồi mới chạy bản mới (khỏi cần `stop.bat` trước nữa),
+thêm dòng đầu `run.bat moi` để phân biệt bản cũ/mới. Dặn Richard xóa
+file `run.bat` cũ trên Desktop, chỉ dùng `run.bat` trong thư mục dự án.
+
 ## Còn dở / chưa kiểm chứng trên máy thật
 
 - Giọng neural trên máy nhà (xem `checklist.md` mục 1).

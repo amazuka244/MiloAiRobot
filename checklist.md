@@ -4,9 +4,9 @@ Dùng để kiểm tra MILO sau mỗi lần cập nhật. Đánh dấu `[x]` khi
 lỗi gặp phải khi không đạt (chụp màn hình hoặc copy đúng dòng lỗi).
 
 **Quy tắc quan trọng trước khi kiểm tra bản mới:**
-- Tắt server cũ trước đã: nếu cửa sổ đen (server) cũ vẫn mở thì bản mới
-  không chạy — code mới không được nạp, giọng vẫn cũ. Đóng cửa sổ server
-  cũ (hoặc chạy `stop.bat`) rồi mới mở `run.bat` bản mới.
+- Chỉ dùng `run.bat` trong thư mục dự án (bản mới tự tắt server cũ rồi
+  chạy bản mới). Xóa file `run.bat` cũ nếu còn nằm riêng trên Desktop —
+  đó là bản cũ, chạy nó thì vẫn là code cũ, giọng vẫn cũ.
 - Luôn mở MILO bằng `http://127.0.0.1:8765`, không mở file `index.html`
   trực tiếp (mở trực tiếp thì không có server, không có giọng neural,
   không có trí nhớ).

@@ -2,7 +2,8 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 echo ==========================================
-echo        MILO AI ROBOT - V1
+echo        MILO AI ROBOT - V1 (run.bat moi)
+echo        Tu tat server cu + tu cai giong neural
 echo ==========================================
 where py >nul 2>nul
 if %errorlevel%==0 (
@@ -11,14 +12,14 @@ if %errorlevel%==0 (
   set "PY=python"
 )
 echo Python: %PY%
-REM Neu server cu van dang chay (chiem cong 8765) thi bao ro, khong co
-REM chay chong len roi crash voi loi kho hieu.
+REM Neu server MILO cu van dang chay (chiem cong 8765) thi tat no di
+REM roi moi chay ban moi - khoi can chay stop.bat truoc nua.
 netstat -ano | findstr /R /C:":8765 .*LISTENING" >nul 2>nul
 if %errorlevel%==0 (
-  echo [LOI] Cong 8765 dang bi server MILO cu chiem.
-  echo Hay chay stop.bat truoc, roi mo lai run.bat.
-  pause
-  exit /b 1
+  echo Thay server cu dang chay - dang tat no...
+  for /f "tokens=5" %%a in ('netstat -ano ^| findstr /R /C:":8765 .*LISTENING"') do taskkill /F /PID %%a >nul 2>nul
+  timeout /t 2 /nobreak >nul
+  echo Da tat server cu.
 )
 REM Giong neural cua MILO can thu vien edge-tts. Neu may chua co thi
 REM cai mot lan duy nhat (mien phi, khong can key); tu lan sau chay ngay.
