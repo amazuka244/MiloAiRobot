@@ -30,6 +30,7 @@ import hashlib
 import json
 import math
 import os
+import subprocess
 import threading
 import urllib.request
 import uuid
@@ -451,8 +452,13 @@ def _tts_status():
         try:
             import edge_tts  # noqa: F401
             _tts_status._edge_ok = True
-        except Exception:
+            _tts_status._edge_err = ""
+        except Exception as e:
             _tts_status._edge_ok = False
+            # Keep the exact import error: it is the diagnosis for why
+            # the voice is still the robot one (missing module? broken
+            # install? pip never ran?). Shown in the UI voice hint.
+            _tts_status._edge_err = f"{type(e).__name__}: {e}"
     edge_ok = _tts_status._edge_ok
     openai_ok = bool(_api_key())
     if openai_ok:
@@ -465,8 +471,26 @@ def _tts_status():
         engine, label = "browser-fallback", "Giọng trình duyệt (rô-bốt)"
     return {"engine": engine, "label": label, "edge_installed": edge_ok,
             "openai_configured": openai_ok,
+            "edge_import_error": _tts_status._edge_err,
+            "python": sys.executable,
             "voice_vi": _tts_voice("vi"), "voice_en": _tts_voice("en"),
             "voice_openai": _openai_tts_voice()}
+
+
+def _pip_info():
+    """One-line `pip --version` for the same Python running the server,
+    so the UI can show whether pip itself works when edge-tts is missing.
+    Cached per process; never touches the network."""
+    if not hasattr(_pip_info, "_cached"):
+        try:
+            r = subprocess.run(
+                [sys.executable, "-m", "pip", "--version"],
+                capture_output=True, text=True, timeout=15)
+            out = (r.stdout or r.stderr or "").strip().splitlines()
+            _pip_info._cached = out[0][:120] if out else "pip: khong co ket qua"
+        except Exception as e:
+            _pip_info._cached = f"pip loi: {type(e).__name__}: {e}"
+    return _pip_info._cached
 
 
 # ---------------------------------------------------------------------------
@@ -664,6 +688,8 @@ class MiloHandler(SimpleHTTPRequestHandler):
                 "ok": True,
                 "edge_installed": tts["edge_installed"],
                 "openai_configured": tts["openai_configured"],
+                "tts": tts,
+                "pip": _pip_info(),
                 "current": {"vi": tts["voice_vi"], "en": tts["voice_en"],
                             "openai": tts["voice_openai"]},
                 "edge": {lang: [{"id": vid, "label": label}

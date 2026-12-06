@@ -178,9 +178,18 @@ async function loadVoicePicker() {
   const edgeMissing = !v.edge_installed;
   [vi, en].forEach(s => { s.disabled = edgeMissing; });
   if (hint) {
-    hint.textContent = edgeMissing
-      ? 'Chưa có giọng neural: edge-tts chưa được cài. Tắt server rồi mở lại run.bat bản 1.3.1 trở lên — nó tự cài, xong giọng mới chọn được.'
-      : 'Đã chọn là dùng ngay, không cần khởi động lại server.';
+    if (!edgeMissing) {
+      hint.textContent = 'Đã chọn là dùng ngay, không cần khởi động lại server.';
+    } else {
+      // Show the exact reason the neural voice is missing (from the
+      // server: the import error + pip status), so Richard can see it
+      // right here instead of guessing from the black window.
+      const err = v.tts && v.tts.edge_import_error;
+      const pip = v.pip ? ' | ' + v.pip : '';
+      hint.textContent = 'Chưa có giọng neural. ' +
+        (err ? 'Lý do: ' + err + '.' : 'edge-tts chưa được cài.') +
+        ' Tắt server rồi mở lại run.bat bản mới nhất để nó tự cài lại.' + pip;
+    }
   }
   const save = async (field, value) => {
     const r = await fetch('/api/voice', {method: 'POST',

@@ -240,6 +240,20 @@ kết quả.) Sửa ở **v1.3.3**: khôi phục dòng `ai.loadStatus().then((s)
 là bản cũ (không có `/api/voices`) thì 2 ô chọn tự hiện dòng lý do thay
 vì trống. Kiểm chứng: `node --check` qua, `/api/voices` trả đủ danh mục
 tiếng Việt.
+**20:45 — "Vẫn giọng trình duyệt" (kèm ảnh chụp màn hình).** Bộ chọn giọng
+đã hoạt động (trong ảnh đã thấy Hoài My/Ana trong ô chọn) nhưng giọng
+vẫn là trình duyệt vì edge-tts vẫn chưa được cài trên máy đó — và đến
+giờ vẫn chưa biết TẠI SAO pip không cài được, vì run.bat cũ cài xong
+không kiểm tra lại, cứ im lặng chạy tiếp bằng giọng trình duyệt. Sửa ở
+**v1.3.4**: (1) server ghi lại đúng lỗi import edge-tts
+(`_tts_status.edge_import_error`) + Python đang dùng + trạng thái pip
+(`GET /api/voices` trả thêm `tts` và `pip`); (2) giao diện hiện đúng lý
+do ngay dưới ô chọn giọng, khỏi phải đoán từ cửa sổ đen; (3) `run.bat`
+sau khi pip install sẽ kiểm tra lại ngay và in rõ `[OK] Da cai xong
+giong neural.` hoặc `[LOI] Khong cai duoc edge-tts` kèm lời dặn chụp màn
+hình gửi Muse. Chủ nhân chỉ cần chạy run.bat bản mới rồi đọc dòng lý do
+dưới ô chọn giọng (hoặc dòng [OK]/[LOI] trong cửa sổ đen) là biết ngay
+nguyên nhân thật.
 
 ## Còn dở / chưa kiểm chứng trên máy thật
 

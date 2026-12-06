@@ -48,12 +48,21 @@ if %errorlevel%==0 (
 )
 REM Giong neural cua MILO can thu vien edge-tts. Neu may chua co thi
 REM cai mot lan duy nhat (mien phi, khong can key); tu lan sau chay ngay.
-REM Ghi chu ky thuat: dung || thay vi kiem tra %errorlevel% trong khoi
-REM lenh, vi %errorlevel% trong khoi se khong cap nhat sau moi lenh.
-%PY% -c "import edge_tts" 2>nul || (
-  echo Dang cai giong neural (edge-tts) - chi lan dau, cho pip chay xong...
-  %PY% -m pip install edge-tts
+REM Sau khi cai, kiem tra lai ngay va bao ro [OK] hay [LOI] - neu pip
+REM that bai (mang, quyen, pip hong) thi phai thay chu [LOI] chu khong
+REM im lang chay tiep bang giong trinh duyet nhu truoc nua.
+%PY% -c "import edge_tts" 2>nul
+if %errorlevel%==0 goto :have_voice
+echo Dang cai giong neural (edge-tts) - chi lan dau, cho pip chay xong...
+%PY% -m pip install edge-tts
+%PY% -c "import edge_tts" 2>nul
+if %errorlevel%==0 (
+  echo [OK] Da cai xong giong neural.
+) else (
+  echo [LOI] Khong cai duoc edge-tts - MILO se dung tam giong trinh duyet.
+  echo Hay chup man hinh cua so nay gui cho Muse de xem pip bao loi gi.
 )
+:have_voice
 %PY% backend\server.py
 echo.
 echo Server da dung (ma loi: %errorlevel%). Neu thay loi o tren, chup man hinh gui cho Muse.
