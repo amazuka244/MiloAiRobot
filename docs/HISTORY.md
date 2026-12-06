@@ -333,3 +333,20 @@ không gửi đi đâu, không lên GitHub (data/ đã gitignore); nhật ký ng
 vẫn ghi đủ như cũ. Kiểm chứng thật: lưu → đọc lại → tải ảnh về đúng
 70 byte PNG, chặn `../` trả 400. Lỗi bắt được khi test: server thiếu
 `import time` (làm POST recognitions lỗi 500) — đã sửa.
+**21:32 — "Set mặc định giọng đi bỏ giọng trình duyệt đi" + ảnh chụp lịch sử
+nhận diện trống.** Hai việc một bản **v1.3.9**: (1) **Bỏ hẳn giọng trình
+duyệt:** `tts.js` không còn `speechSynthesis` nữa — không có giọng neural
+thì MILO im lặng + hiện thông báo (badge "Chưa có giọng neural" màu đỏ,
+toast, dòng `GIONG: CHUA CO GIONG NEURAL` trong cửa sổ đen), không bao
+giờ nói giọng rô-bốt; các chỗ nói dự phòng trong `app.js`/`voice-ui.js`
+cũng bỏ; `server.py` đổi engine `browser-fallback` → `none`. Giọng mặc
+định vẫn Hoài My (vi) / Ana (en). (2) **Lịch sử nhận diện trống dù đã
+nhận ra người:** nguyên nhân — khuôn mặt đã đăng ký (bé, người nhà) được
+`faceid.js` nhận ra và chào nhưng KHÔNG ghi lại đâu cả (chỉ khách lạ
+qua `visitors.js` mới ghi nhật ký). Sửa: `setIdentity` ghi một dòng
+"Nhận ra <tên> qua camera" vào lịch sử mỗi lần đổi người (tracker chỉ
+báo khi đổi, không spam từng khung hình); khách quen chưa có tên cũng
+ghi một dòng mỗi lần đến. Kiểm chứng tại Muse: bản không vendor báo
+`engine=none` + `GIONG: CHUA CO GIONG NEURAL` + `/api/tts` 503; bản có
+vendor vẫn `Neural: Hoài My (Edge)`; ghi "Nhận ra Bin qua camera" rồi
+đọc lại lịch sử thấy đủ.

@@ -1,12 +1,12 @@
 // MILO neural TTS client.
 //
-// The browser's built-in Vietnamese voice (old robotic Windows voice) is
-// muffled and hard for kids to follow, so MILO asks the local server
-// (/api/tts) for a neural-voice MP3 instead - OpenAI TTS or Microsoft
-// Edge neural voices, bright and kid-friendly. If the server has no TTS
-// engine (HTTP 503), is unreachable, or the MP3 fails to play, this falls
-// back to speechSynthesis with the old settings so MILO never goes
-// silent.
+// MILO speaks ONLY with a neural voice from the local server (/api/tts)
+// - OpenAI TTS or Microsoft Edge neural voices, bright and kid-friendly.
+// Default voices: Hoài My (vi) and Ana (en). The old robotic browser
+// voice (speechSynthesis) was removed in v1.3.9: when the server has no
+// TTS engine (HTTP 503) or is unreachable, MILO simply stays silent and
+// the page says why (voice badge + a toast) instead of ever sounding
+// like a robot again.
 //
 // Plain script (not a module): loaded before app.js and voice-ui.js.
 //   window.MiloSpeak(text, { lang, onend, onerror })
@@ -14,6 +14,7 @@
 (() => {
   let audio = null;      // one shared Audio element for all speech
   let objectUrl = null;  // object URL of the MP3 currently loaded
+  let lastNoVoiceAt = 0; // throttle the "no voice" toast to one per 10s
 
   function stopAudio() {
     if (audio) {
@@ -27,19 +28,16 @@
     }
   }
 
-  function fallbackSpeak(text, lang, onend, onerror) {
-    if (!('speechSynthesis' in window)) {
-      if (onerror) onerror();
-      return;
+  function noVoice(onerror) {
+    // No neural voice right now: stay silent, tell the page why (the
+    // app shows a toast), and always call onerror so the speaking
+    // state resets instead of getting stuck.
+    const now = Date.now();
+    if (now - lastNoVoiceAt > 10000) {
+      lastNoVoiceAt = now;
+      window.dispatchEvent(new CustomEvent('milo:no-voice'));
     }
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang && String(lang).toLowerCase().startsWith('en') ? 'en-US' : 'vi-VN';
-    u.rate = 0.94;
-    u.pitch = 1.08;
-    u.onend = () => { if (onend) onend(); };
-    u.onerror = () => { if (onerror) onerror(); };
-    window.speechSynthesis.speak(u);
+    if (onerror) onerror();
   }
 
   window.MiloSpeak = function (text, opts) {
@@ -59,16 +57,15 @@
       objectUrl = URL.createObjectURL(blob);
       audio.src = objectUrl;
       audio.onended = () => { if (onend) onend(); };
-      audio.onerror = () => fallbackSpeak(text, lang, onend, onerror);
+      audio.onerror = () => noVoice(onerror);
       const played = audio.play();
       if (played && played.catch) {
-        played.catch(() => fallbackSpeak(text, lang, onend, onerror));
+        played.catch(() => noVoice(onerror));
       }
-    }).catch(() => fallbackSpeak(text, lang, onend, onerror));
+    }).catch(() => noVoice(onerror));
   };
 
   window.MiloStopSpeak = function () {
     stopAudio();
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   };
 })();

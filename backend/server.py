@@ -458,9 +458,10 @@ def _tts_status():
     """Which voice engine the server can actually use right now.
 
     Returns a small dict for /api/status and the UI voice badge, so a
-    missing engine is visible instead of silently falling back to the
-    robotic browser voice. Checks are cheap and cached: the edge-tts
-    import is probed once per process.
+    missing engine is visible instead of MILO going silent with no
+    explanation. There is no browser-voice fallback any more (removed
+    in v1.3.9): no engine means no voice at all. Checks are cheap and
+    cached: the edge-tts import is probed once per process.
     """
     if not hasattr(_tts_status, "_edge_ok"):
         try:
@@ -470,8 +471,8 @@ def _tts_status():
         except Exception as e:
             _tts_status._edge_ok = False
             # Keep the exact import error: it is the diagnosis for why
-            # the voice is still the robot one (missing module? broken
-            # install? pip never ran?). Shown in the UI voice hint.
+            # there is no neural voice (missing module? broken install?
+            # pip never ran?). Shown in the UI voice hint.
             _tts_status._edge_err = f"{type(e).__name__}: {e}"
     edge_ok = _tts_status._edge_ok
     openai_ok = bool(_api_key())
@@ -482,7 +483,7 @@ def _tts_status():
         engine = "edge"
         label = f"Neural: {_voice_short(_tts_voice('vi'))} (Edge)"
     else:
-        engine, label = "browser-fallback", "Giọng trình duyệt (rô-bốt)"
+        engine, label = "none", "Chưa có giọng neural"
     return {"engine": engine, "label": label, "edge_installed": edge_ok,
             "openai_configured": openai_ok,
             "edge_import_error": _tts_status._edge_err,
@@ -1121,12 +1122,12 @@ def main():
           f"(model: {CHAT_MODEL})" if _provider() == "openai" else
           "- offline fallback brain (no API key set)", flush=True)
     # Voice line: say plainly in this console window which voice is
-    # really active, so a silent robot-voice fallback can never pass
-    # unnoticed again. (Dec 2026: the voice "fix" sat unused for days
-    # because nothing anywhere said the neural engine was off.)
+    # really active, so a silent MILO can never pass unnoticed again.
+    # (Dec 2026: the voice "fix" sat unused for days because nothing
+    # anywhere said the neural engine was off.)
     _tts = _tts_status()
-    if _tts["engine"] == "browser-fallback":
-        print("GIONG: ROBOT TRINH DUYET - edge-tts chua cai!", flush=True)
+    if _tts["engine"] == "none":
+        print("GIONG: CHUA CO GIONG NEURAL - MILO se im lang khi noi!", flush=True)
         print("  -> Tat cua so nay, mo lai run.bat (tu cai edge-tts),",
               flush=True)
         print("     hoac chay: pip install -r requirements.txt", flush=True)

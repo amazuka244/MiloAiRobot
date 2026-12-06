@@ -91,28 +91,26 @@
     toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
   }
 
+  // No neural voice right now (tts.js): say so instead of ever falling
+  // back to the robotic browser voice (removed in v1.3.9).
+  window.addEventListener("milo:no-voice", () => {
+    showToast("Chưa có giọng neural — MILO im lặng. Mở lại run.bat bản mới nhất để nó tự cài giọng.");
+  });
+
   function setReply(text, state = "speaking") {
     miloText.textContent = text;
     setState(state);
     if (typeof window.MiloSpeak === "function") {
-      // Neural voice from the server (tts.js); falls back to the browser
-      // voice inside MiloSpeak when no TTS engine is available.
+      // Neural voice from the server (tts.js). When no neural engine is
+      // available MILO stays silent and the page says why - the robotic
+      // browser voice was removed in v1.3.9.
       window.MiloSpeak(text, {
         lang: "vi-VN",
         onend: () => setState("happy"),
         onerror: () => setState("idle")
       });
-    } else if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = "vi-VN";
-      utterance.rate = 0.94;
-      utterance.pitch = 1.08;
-      utterance.onend = () => setState("happy");
-      utterance.onerror = () => setState("idle");
-      window.speechSynthesis.speak(utterance);
     } else {
-      showToast("Trình duyệt này không hỗ trợ đọc văn bản. Bạn vẫn có thể kiểm tra giao diện.");
+      showToast("Chưa có giọng neural — MILO im lặng. Mở lại run.bat bản mới nhất để nó tự cài giọng.");
       setTimeout(() => setState("idle"), 1800);
     }
   }
@@ -191,15 +189,7 @@
         onend: () => setState("happy"),
         onerror: () => setState("idle")
       });
-    } else if ("speechSynthesis" in window) {
-      const utterance = new SpeechSynthesisUtterance(miloText.textContent);
-      utterance.lang = "vi-VN";
-      utterance.rate = 0.94;
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utterance);
-      setState("speaking");
-      utterance.onend = () => setState("happy");
-    } else showToast("Trình duyệt không hỗ trợ đọc văn bản.");
+    } else showToast("Chưa có giọng neural — MILO im lặng. Mở lại run.bat bản mới nhất để nó tự cài giọng.");
   });
   $("parentBtn").addEventListener("click", () => {
     showToast("MILO V1 – Giai đoạn 0–1.5. Camera Vision đã có; micro, AI hội thoại và lưu hồ sơ sẽ triển khai ở các giai đoạn tiếp theo.");

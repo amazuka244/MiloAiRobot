@@ -144,6 +144,21 @@
     if (dispatch) {
       window.dispatchEvent(new CustomEvent('milo:identity', { detail: { name } }));
       maybeSwitchChildProfile(name);
+      // Log the recognition into the history: a person MILO knows just
+      // appeared in front of the camera. The tracker only reports a
+      // change (2 stable matches), so this fires once per arrival,
+      // never once per recognition frame.
+      if (name) {
+        const child = (typeof window.MiloCurrentChild === 'function')
+          ? window.MiloCurrentChild() : 'child1';
+        fetch('/api/recognitions', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ child, kind: 'seen', text: `Nhận ra ${name} qua camera` }),
+        }).then(() => {
+          if (window.MiloRefreshRecognitions) window.MiloRefreshRecognitions();
+          if (window.MiloRefreshDiary) window.MiloRefreshDiary();
+        }).catch(() => {});
+      }
     }
   }
 

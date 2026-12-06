@@ -26,17 +26,18 @@ lỗi gặp phải khi không đạt (chụp màn hình hoặc copy đúng dòng
 ## 1. Giọng nói (đang sửa — kiểm tra kỹ nhất)
 - [ ] Cửa sổ đen (server) in đúng một trong hai dòng:
   - Đạt: `GIONG: Neural: Hoài My (Edge) (vi: vi-VN-HoaiMyNeural)`
-  - Chưa đạt: `GIONG: ROBOT TRINH DUYET - edge-tts chua cai!`
+  - Chưa đạt: `GIONG: CHUA CO GIONG NEURAL - MILO se im lang khi noi!`
 - [ ] Lần đầu chạy bản mới, `run.bat` hiện dòng `Dang cai giong neural
       (edge-tts)` rồi mới mở server (chỉ lần đầu, các lần sau chạy ngay).
 - [ ] Trên giao diện, panel "Nói chuyện với MILO" có dòng `Giọng MILO`:
   - Đạt: `Neural: Hoài My (Edge)`
-  - Chưa đạt: `Giọng trình duyệt (rô-bốt)` (chữ đỏ).
+  - Chưa đạt: `Chưa có giọng neural` (chữ đỏ) — từ 1.3.9 không còn
+      giọng trình duyệt nữa: không có giọng neural thì MILO im lặng.
 - [ ] Bấm chọn Bé 1, MILO chào — nghe giọng nữ miền Nam rõ, tự nhiên,
       không phải giọng rô-bốt ngọng của Windows.
 - [ ] Gõ câu tiếng Việt, bấm Gửi — MILO trả lời bằng giọng nữ Hoài My.
 - [ ] Gõ câu tiếng Anh — MILO trả lời bằng giọng Ana (tiếng Anh).
-- [ ] Nếu vẫn nghe giọng rô-bốt: ghi lại đúng 2 dòng trên (dòng `GIONG:`
+- [ ] Nếu MILO im lặng khi nói: ghi lại đúng 2 dòng trên (dòng `GIONG:`
       trong cửa sổ đen + dòng `Giọng MILO` trên giao diện) và gửi cho Muse.
       Hai dòng đó là bằng chứng để biết lỗi nằm ở đâu.
 
@@ -80,6 +81,8 @@ lỗi gặp phải khi không đạt (chụp màn hình hoặc copy đúng dòng
 ## 6. Nhận diện khuôn mặt + khách quen
 - [ ] Đăng ký khuôn mặt Bé 1, Bé 2 trong panel khuôn mặt.
 - [ ] Bé xuất hiện trước camera → MILO chào đúng tên, tự đổi hồ sơ.
+- [ ] Panel "Ảnh MILO đã nhận diện" ghi một dòng "Nhận ra <tên> qua
+      camera" mỗi lần MILO nhận ra người quen (bé, người nhà, khách quen).
 - [ ] Người lạ đến nhà đứng trước camera đủ lâu → lưu thành
       "Người không tên", không lưu ảnh.
 - [ ] Có người gọi tên người đó ("Chào cô Lan!") → MILO tự gắn tên.

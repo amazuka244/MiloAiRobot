@@ -117,7 +117,10 @@
     if (avatar) avatar.dataset.state = mood || 'speaking';
     window.dispatchEvent(new CustomEvent('milo:speak', { detail: { text } }));
     if (typeof window.MiloSpeak === 'function') {
-      window.MiloSpeak(text, { onend: () => { if (avatar) avatar.dataset.state = 'happy'; } });
+      window.MiloSpeak(text, {
+        onend: () => { if (avatar) avatar.dataset.state = 'happy'; },
+        onerror: () => { if (avatar) avatar.dataset.state = 'happy'; },
+      });
     }
   }
 
@@ -172,6 +175,12 @@
             fetch('/api/diary', { method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ child: currentChild(), kind: 'seen',
                                      text: `${currentVisitor.name} đến chơi` }) }).catch(() => {});
+          } else if (!currentVisitor.name) {
+            // A familiar face without a name yet: still one history line
+            // per visit, so parents can see who keeps coming by.
+            fetch('/api/recognitions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ child: currentChild(), kind: 'seen',
+                                     text: 'Người hay đến nhà đến chơi (chưa biết tên)' }) }).catch(() => {});
           }
           renderList();
         }

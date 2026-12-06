@@ -26,19 +26,13 @@ function speak(text, mood, fromNudge = false) {
   window.dispatchEvent(new CustomEvent('milo:speak', { detail: { text } }));
   const lang = /[a-z]{3,}/i.test(text) && !/[à-ỹ]/i.test(text) ? 'en-US' : 'vi-VN';
   if (typeof window.MiloSpeak === 'function') {
-    // Neural voice from the server (tts.js); it falls back to the
-    // browser voice itself when no TTS engine is available.
+    // Neural voice from the server (tts.js). No neural engine means
+    // MILO stays silent - the robotic browser voice was removed in v1.3.9.
     window.MiloSpeak(text, {
       lang,
       onend: () => { if (avatar) avatar.dataset.state = 'happy'; },
+      onerror: () => { if (avatar) avatar.dataset.state = 'happy'; },
     });
-  } else if ('speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang;
-    u.rate = 0.96; u.pitch = 1.08;
-    u.onend = () => { if (avatar) avatar.dataset.state = 'happy'; };
-    window.speechSynthesis.speak(u);
   }
   // If MILO asked something and the child stays silent, MILO will ask
   // again - playfully clingy, max 2 times (see nudge.js).
@@ -200,7 +194,7 @@ async function loadVoicePicker() {
       const ve = $('voiceEngine');
       if (ve) {
         ve.textContent = d.tts.label;
-        ve.style.color = d.tts.engine === 'browser-fallback' ? '#c0392b' : '';
+        ve.style.color = d.tts.engine === 'none' ? '#c0392b' : '';
       }
     }
   };
@@ -221,13 +215,13 @@ ai.loadStatus().then((s) => {
     const av = $('appVersion');
     if (av) av.textContent = 'v' + (s.version || '?');
     // Voice badge: show which TTS engine is really active. When the
-    // server has no engine, MILO falls back to the robotic browser
-    // voice - say so plainly instead of letting it sound "unfixed".
+    // server has no engine there is no voice at all (the robotic
+    // browser voice was removed in v1.3.9) - say so plainly.
     const ve = $('voiceEngine');
     if (ve) {
       if (s.tts && s.tts.label) {
         ve.textContent = s.tts.label;
-        ve.style.color = s.tts.engine === 'browser-fallback' ? '#c0392b' : '';
+        ve.style.color = s.tts.engine === 'none' ? '#c0392b' : '';
       } else {
         ve.textContent = 'Không rõ (cũ)';
       }
