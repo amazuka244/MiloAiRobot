@@ -201,6 +201,19 @@ phiên bản `1.3.0` — một nguồn duy nhất là file `VERSION` ở gốc r
 trường `version` trong `GET /api/status`, và huy hiệu nhỏ `v1.3.0` cạnh
 chữ MILO trên giao diện web. Nhìn số là biết ngay bản đang chạy đã có
 bản sửa mình cần hay chưa, khỏi đoán bản cũ/mới.
+**20:13 — "Ko thấy chọn giọng" (kèm ảnh chụp màn hình).** Đúng là không có
+chỗ chọn — trước giờ giọng do server tự quyết (có edge-tts thì Hoài My,
+có key OpenAI thì nova, không có gì thì giọng trình duyệt) nên không có
+nút chọn nào cả. Đã thêm bộ chọn giọng **v1.3.1**: `GET /api/voices`
+trả toàn bộ danh mục + giọng đang dùng, `POST /api/voice` lưu lựa chọn
+vào `.env` và dùng ngay không cần khởi động lại server; giao diện có 2
+ô chọn (giọng tiếng Việt: Hoài My/Nam Minh/Thu Hằng; giọng tiếng Anh:
+Ana/Aria/Christopher) + 1 ô giọng OpenAI (chỉ hiện khi đã có key).
+Nhãn giọng ở huy hiệu giờ hiện đúng tên giọng đang dùng. **Lưu ý từ
+ảnh chụp:** màn hình của Richard vẫn hiện "Giọng trình duyệt (rô-bốt)"
+nghĩa là edge-tts vẫn chưa được cài trên máy đó — khi edge chưa cài, 2 ô
+chọn sẽ bị khóa và có dòng hướng dẫn: tắt server rồi mở lại `run.bat`
+bản 1.3.1 trở lên để nó tự cài.
 
 ## Còn dở / chưa kiểm chứng trên máy thật
 

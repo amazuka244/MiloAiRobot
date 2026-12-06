@@ -124,7 +124,65 @@ $('brainWipeBtn').addEventListener('click', async () => {
 document.querySelectorAll('.child-card').forEach(b => b.addEventListener('click', () => setTimeout(refreshBrain, 50)));
 refreshBrain();
 
-ai.loadStatus().then((s) => {
+loadVoicePicker();
+
+// Voice picker: two dropdowns (Vietnamese / English Edge neural voices)
+// + one for OpenAI when a key is configured. The choice is saved to the
+// server and takes effect at once; the badge above shows the active voice.
+// If edge-tts is not installed, the dropdowns stay disabled and the hint
+// says exactly what to do - that is why the voice is still the robot one.
+async function loadVoicePicker() {
+  const vi = $('voiceViSelect'), en = $('voiceEnSelect'),
+        oa = $('voiceOpenaiSelect'), oaLabel = $('voiceOpenaiLabel'),
+        hint = $('voiceHint');
+  if (!vi || !en) return;
+  let v;
+  try {
+    const r = await fetch('/api/voices');
+    v = await r.json();
+  } catch (e) {
+    if (hint) hint.textContent = 'Không tải được danh sách giọng (server chưa chạy?).';
+    return;
+  }
+  if (!v || !v.ok) return;
+  const fill = (sel, list, current) => {
+    sel.innerHTML = '';
+    list.forEach(({id, label}) => {
+      const o = document.createElement('option');
+      o.value = id; o.textContent = label; sel.appendChild(o);
+    });
+    sel.value = current;
+  };
+  fill(vi, v.edge.vi, v.current.vi);
+  fill(en, v.edge.en, v.current.en);
+  if (v.openai_configured) {
+    oaLabel.hidden = false; oa.hidden = false;
+    fill(oa, v.openai, v.current.openai);
+  }
+  const edgeMissing = !v.edge_installed;
+  [vi, en].forEach(s => { s.disabled = edgeMissing; });
+  if (hint) {
+    hint.textContent = edgeMissing
+      ? 'Chưa có giọng neural: edge-tts chưa được cài. Tắt server rồi mở lại run.bat bản 1.3.1 trở lên — nó tự cài, xong giọng mới chọn được.'
+      : 'Đã chọn là dùng ngay, không cần khởi động lại server.';
+  }
+  const save = async (field, value) => {
+    const r = await fetch('/api/voice', {method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({[field]: value})});
+    const d = await r.json().catch(() => null);
+    if (d && d.ok && d.tts) {
+      const ve = $('voiceEngine');
+      if (ve) {
+        ve.textContent = d.tts.label;
+        ve.style.color = d.tts.engine === 'browser-fallback' ? '#c0392b' : '';
+      }
+    }
+  };
+  vi.addEventListener('change', () => save('voice_vi', vi.value));
+  en.addEventListener('change', () => save('voice_en', en.value));
+  oa.addEventListener('change', () => save('voice_openai', oa.value));
+}
   const el = $('aiStatus');
   if (s && s.ok) {
     el.textContent = s.ai_configured ? (s.ai_provider === 'meta' ? 'AI: Muse (Meta)' : 'AI: OpenAI') : 'AI: dự phòng offline';

@@ -146,6 +146,15 @@
             <div><small>AI engine</small><b id="aiEngine">…</b></div>
             <div><small>Giọng MILO</small><b id="voiceEngine">…</b></div>
           </div>
+          <div class="voice-picker">
+            <label for="voiceViSelect">Chọn giọng tiếng Việt</label>
+            <select id="voiceViSelect" class="voice-select"></select>
+            <label for="voiceEnSelect">Chọn giọng tiếng Anh</label>
+            <select id="voiceEnSelect" class="voice-select"></select>
+            <label for="voiceOpenaiSelect" id="voiceOpenaiLabel" hidden>Chọn giọng OpenAI (đang dùng vì đã có key)</label>
+            <select id="voiceOpenaiSelect" class="voice-select" hidden></select>
+            <span id="voiceHint" class="tiny-note">Đang tải danh sách giọng…</span>
+          </div>
           <div class="ptz-controls">
             <label for="micLevel">Mức âm thanh</label>
             <input id="micLevel" type="range" min="0" max="100" value="0" disabled>

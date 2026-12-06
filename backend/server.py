@@ -298,6 +298,40 @@ OPENAI_TTS_MODEL = "tts-1"
 OPENAI_TTS_VOICE = "nova"  # bright, cheerful; speaks Vietnamese well
 TTS_TIMEOUT = 15
 
+# Voice picker catalog (shown in the UI as two dropdowns + one for OpenAI).
+# Edge (Microsoft) voices are free and need no key, but only appear when
+# edge-tts is installed. OpenAI voices only appear when an OpenAI key is
+# configured. The chosen voice is saved to .env (MILO_TTS_VOICE_VI /
+# MILO_TTS_VOICE_EN / MILO_TTS_VOICE_OPENAI) and takes effect at once.
+EDGE_VOICES = {
+    "vi": [("vi-VN-HoaiMyNeural", "Hoài My (nữ, mặc định)"),
+           ("vi-VN-NamMinhNeural", "Nam Minh (nam)"),
+           ("vi-VN-ThuHangNeural", "Thu Hằng (nữ)")],
+    "en": [("en-US-AnaNeural", "Ana (nữ, mặc định)"),
+           ("en-US-AriaNeural", "Aria (nữ)"),
+           ("en-US-ChristopherNeural", "Christopher (nam)")],
+}
+OPENAI_VOICES = [("nova", "Nova (nữ, mặc định)"),
+                 ("alloy", "Alloy"),
+                 ("echo", "Echo (nam)"),
+                 ("fable", "Fable"),
+                 ("onyx", "Onyx (nam)"),
+                 ("shimmer", "Shimmer (nữ)")]
+
+
+def _openai_tts_voice():
+    return (os.environ.get("MILO_TTS_VOICE_OPENAI", "").strip()
+            or OPENAI_TTS_VOICE)
+
+
+def _voice_short(voice_id):
+    """Short display name for a voice id, e.g. 'Hoài My'."""
+    for voices in list(EDGE_VOICES.values()) + [OPENAI_VOICES]:
+        for vid, label in voices:
+            if vid == voice_id:
+                return label.split(" (")[0]
+    return voice_id
+
 
 def _tts_voice(lang_key):
     env = "MILO_TTS_VOICE_EN" if lang_key == "en" else "MILO_TTS_VOICE_VI"
@@ -329,7 +363,7 @@ def _tts_openai(text):
     req = urllib.request.Request(
         "https://api.openai.com/v1/audio/speech",
         data=json.dumps({
-            "model": OPENAI_TTS_MODEL, "voice": OPENAI_TTS_VOICE,
+            "model": OPENAI_TTS_MODEL, "voice": _openai_tts_voice(),
             "input": text, "response_format": "mp3",
         }).encode("utf-8"),
         headers={"Authorization": "Bearer " + _api_key(),
@@ -367,7 +401,7 @@ def _tts_candidates(text, lang_key):
     voice = _tts_voice(lang_key)
     candidates = []
     if _api_key():
-        candidates.append((f"openai-{OPENAI_TTS_VOICE}",
+        candidates.append((f"openai-{_openai_tts_voice()}",
                            lambda: _tts_openai(text)))
     candidates.append((f"edge-{voice}",
                        lambda: _tts_edge(text, voice)))
@@ -422,14 +456,17 @@ def _tts_status():
     edge_ok = _tts_status._edge_ok
     openai_ok = bool(_api_key())
     if openai_ok:
-        engine, label = "openai-nova", "Neural: OpenAI nova"
+        engine = "openai"
+        label = f"Neural: {_voice_short(_openai_tts_voice())} (OpenAI)"
     elif edge_ok:
-        engine, label = "edge", "Neural: Hoài My (Edge)"
+        engine = "edge"
+        label = f"Neural: {_voice_short(_tts_voice('vi'))} (Edge)"
     else:
         engine, label = "browser-fallback", "Giọng trình duyệt (rô-bốt)"
     return {"engine": engine, "label": label, "edge_installed": edge_ok,
             "openai_configured": openai_ok,
-            "voice_vi": _tts_voice("vi"), "voice_en": _tts_voice("en")}
+            "voice_vi": _tts_voice("vi"), "voice_en": _tts_voice("en"),
+            "voice_openai": _openai_tts_voice()}
 
 
 # ---------------------------------------------------------------------------
@@ -618,6 +655,23 @@ class MiloHandler(SimpleHTTPRequestHandler):
                                         "summary": milo_memory.daily_summary(child, date)})
             return self._send_json({"ok": True,
                                     "entries": milo_memory.get_daily(child, date)})
+        if self.path == "/api/voices":
+            # Voice picker data: the full catalog is always returned, so
+            # the UI can show unavailable voices greyed out WITH the reason
+            # (edge-tts not installed / no OpenAI key) instead of hiding them.
+            tts = _tts_status()
+            return self._send_json({
+                "ok": True,
+                "edge_installed": tts["edge_installed"],
+                "openai_configured": tts["openai_configured"],
+                "current": {"vi": tts["voice_vi"], "en": tts["voice_en"],
+                            "openai": tts["voice_openai"]},
+                "edge": {lang: [{"id": vid, "label": label}
+                               for vid, label in voices]
+                         for lang, voices in EDGE_VOICES.items()},
+                "openai": [{"id": vid, "label": label}
+                           for vid, label in OPENAI_VOICES],
+            })
         if self.path == "/api/status":
             provider = _provider()
             return self._send_json({
@@ -751,6 +805,29 @@ class MiloHandler(SimpleHTTPRequestHandler):
                                 provider if payload.get("force") else "")
             return self._send_json({"ok": True, "active_provider": _provider(),
                                     "providers": _settings_status()})
+        if self.path == "/api/voice":
+            # Save the chosen voices. _save_env_value also updates the
+            # live environment, so the new voice is used at once - no
+            # server restart needed. Invalid ids are rejected.
+            payload = self._read_json()
+            saved = {}
+            for field, env, catalog in (
+                    ("voice_vi", "MILO_TTS_VOICE_VI",
+                     [vid for vid, _ in EDGE_VOICES["vi"]]),
+                    ("voice_en", "MILO_TTS_VOICE_EN",
+                     [vid for vid, _ in EDGE_VOICES["en"]]),
+                    ("voice_openai", "MILO_TTS_VOICE_OPENAI",
+                     [vid for vid, _ in OPENAI_VOICES])):
+                if field in payload:
+                    value = str(payload.get(field) or "").strip()
+                    if value and value not in catalog:
+                        return self._send_json(
+                            {"ok": False, "error": "Giọng không hợp lệ: " + value},
+                            status=400)
+                    _save_env_value(env, value)
+                    saved[field] = value
+            return self._send_json({"ok": True, "saved": saved,
+                                    "tts": _tts_status()})
         if self.path == "/api/tts":
             payload = self._read_json()
             text = str(payload.get("text", "")).strip()
