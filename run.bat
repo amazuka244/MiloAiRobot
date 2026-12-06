@@ -1,6 +1,26 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
+REM Kiem tra thu muc: run.bat phai chay trong thu muc du an THAT (da giai
+REM nen day du), noi co backend\server.py ngay ben canh. Neu mo run.bat
+REM truc tiep trong cua so ZIP (chua giai nen) thi Windows chi giai nen
+REM tam minh run.bat ra thu muc tam, khong co backend -> khong chay duoc.
+REM Day la ly do hay gap nhat khien "mo run khong chay" o cho khac ma
+REM mo trong thu muc Desktop (noi da giai nen) thi lai chay.
+if not exist backend\server.py (
+  echo [LOI] Khong thay backend\server.py ben canh run.bat.
+  echo.
+  echo Co nghia la run.bat dang chay SAI CHO - thuong la mo truc tiep
+  echo trong cua so ZIP ma chua giai nen, hoac chi copy rieng file run.bat
+  echo ra cho khac ma khong copy ca thu muc du an.
+  echo.
+  echo Cach dung: giai nen file ZIP ra mot thu muc that (vi du Desktop
+  echo hoac C:\MILO), roi mo run.bat TRONG thu muc do. Hoac chay
+  echo cai-dat.bat mot lan de cai MILO vao C:\MILO va co bieu tuong
+  echo MILO tren Desktop, tu do chi can bam dup vao bieu tuong do.
+  pause
+  exit /b 1
+)
 if exist VERSION (
   set /p APPVER=<VERSION
 ) else (

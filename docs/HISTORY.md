@@ -214,6 +214,19 @@ Nhãn giọng ở huy hiệu giờ hiện đúng tên giọng đang dùng. **Lư
 nghĩa là edge-tts vẫn chưa được cài trên máy đó — khi edge chưa cài, 2 ô
 chọn sẽ bị khóa và có dòng hướng dẫn: tắt server rồi mở lại `run.bat`
 bản 1.3.1 trở lên để nó tự cài.
+**20:35 — "Sao cứ phải run trong folder desktop mới mở đc".** run.bat
+không cần Desktop — nó cần chạy trong thư mục dự án THẬT đã giải nén
+đầy đủ, nơi có `backend\server.py` ngay bên cạnh. Mở run.bat trực tiếp
+trong cửa sổ ZIP (chưa giải nén) thì Windows chỉ giải nén tạm mình
+run.bat ra thư mục tạm, không có backend nên không chạy được — mà thư
+mục Desktop là nơi Richard đã giải nén nên ở đó chạy được, ở chỗ khác
+thì không. Sửa ở **v1.3.2**: (1) `run.bat` tự kiểm tra `backend\server.py`
+ngay đầu, nếu không thấy thì báo rõ bằng tiếng Việt là đang chạy sai chỗ
+và hướng dẫn cách đúng, thay vì lỗi Python khó hiểu; (2) thêm
+`cai-dat.bat` chạy một lần: copy dự án vào `C:\MILO` (vị trí cố định)
+và tạo biểu tượng "MILO" trên Desktop trỏ tới đó — từ đó chỉ cần bấm
+đúp vào biểu tượng, khỏi cần nhớ thư mục. Khi cài lại, thư mục `data`
+(trí nhớ của bé, bộ nhớ đệm giọng) không bị ghi đè.
 
 ## Còn dở / chưa kiểm chứng trên máy thật
 

@@ -4,9 +4,15 @@ Dùng để kiểm tra MILO sau mỗi lần cập nhật. Đánh dấu `[x]` khi
 lỗi gặp phải khi không đạt (chụp màn hình hoặc copy đúng dòng lỗi).
 
 **Quy tắc quan trọng trước khi kiểm tra bản mới:**
-- Chỉ dùng `run.bat` trong thư mục dự án (bản mới tự tắt server cũ rồi
-  chạy bản mới). Xóa file `run.bat` cũ nếu còn nằm riêng trên Desktop —
-  đó là bản cũ, chạy nó thì vẫn là code cũ, giọng vẫn cũ.
+- Cách dùng chuẩn (từ v1.3.2): giải nén ZIP ra một thư mục thật, chạy
+  `cai-dat.bat` MỘT LẦN — nó cài MILO vào `C:\MILO` và tạo biểu tượng
+  "MILO" trên Desktop. Từ đó chỉ bấm đúp vào biểu tượng đó là chạy,
+  khỏi cần nhớ thư mục dự án ở đâu. Xóa file `run.bat` cũ nếu còn nằm
+  riêng trên Desktop — đó là bản cũ, chạy nó thì vẫn là code cũ.
+- `run.bat` KHÔNG cần thư mục Desktop — nó chỉ cần chạy trong thư mục
+  dự án thật đã giải nén đầy đủ (nơi có `backend\server.py` bên cạnh).
+  Mở `run.bat` trực tiếp trong cửa sổ ZIP (chưa giải nén) thì không
+  chạy được; bản 1.3.2 trở lên sẽ báo rõ điều này thay vì lỗi khó hiểu.
 - Luôn mở MILO bằng `http://127.0.0.1:8765`, không mở file `index.html`
   trực tiếp (mở trực tiếp thì không có server, không có giọng neural,
   không có trí nhớ).
