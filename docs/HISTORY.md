@@ -350,3 +350,19 @@ ghi một dòng mỗi lần đến. Kiểm chứng tại Muse: bản không vend
 `engine=none` + `GIONG: CHUA CO GIONG NEURAL` + `/api/tts` 503; bản có
 vendor vẫn `Neural: Hoài My (Edge)`; ghi "Nhận ra Bin qua camera" rồi
 đọc lại lịch sử thấy đủ.
+**21:38 — "Phần nhận diện giọng vẫn ko chính xác trẻ nói nhưng ko thấy
+nhận diện".** Nguyên nhân: `rec.onerror` trong `voice.js` chỉ xử lý
+'not-allowed', mọi lỗi khác (no-speech, network, audio-capture,
+service-not-allowed...) đều bị nuốt im lặng, rồi `onend` khởi động lại
+ngay nên nó quay vòng lỗi -> khởi động lại mãi mà trang không hiện gì.
+Sửa ở **v1.3.10**: mỗi lỗi nhận dạng đều hiện rõ lý do bằng tiếng Việt
+ở dòng Micro + dòng chữ dưới micro (no-speech: nói to/gần micro hơn;
+network: cần mạng; audio-capture: không thấy micro; service-not-allowed:
+mở qua Chrome/Edge ở 127.0.0.1:8765; language-not-supported: đổi ngôn
+ngữ); lỗi nặng (mạng/micro/dịch vụ) khởi động lại sau 3s thay vì ngay
+để khỏi quay vòng; không khởi động được cũng báo rõ. Kiểm chứng tại
+Muse bằng test mô phỏng SpeechRecognition: lỗi network hiện đúng câu +
+chỉ khởi động 1 lần trong 60ms (backoff chạy), no-speech hiện câu gợi ý
++ khởi động lại ngay. Nhận dạng thật trên Chrome Windows vẫn cần Richard
+xác nhận (xem cột Mức âm thanh có nhảy khi bé nói không + dòng Micro
+hiện gì).

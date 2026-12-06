@@ -65,6 +65,9 @@ const voice = new MiloVoice({
   onInterim: (t) => { nudge.cancel(); $('transcript').textContent = `Đang nghe: “${t}…”`; const a = $('avatar'); if (a) a.dataset.state = 'listening'; },
   onLevel: (v) => { $('micLevel').value = Math.round(v * 100); },
   onState: (t) => { $('micState').textContent = t; },
+  // Recognition errors used to be silent: the child talked, nothing
+  // showed, nobody knew why. Now the reason shows right under the mic.
+  onSttError: (code, msg) => { $('transcript').textContent = `Nhận dạng lỗi (${code}): ${msg}`; },
 });
 
 $('micStartBtn').addEventListener('click', async () => {

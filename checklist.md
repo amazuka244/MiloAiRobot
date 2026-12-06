@@ -57,6 +57,9 @@ lỗi gặp phải khi không đạt (chụp màn hình hoặc copy đúng dòng
 - [ ] Nói tiếng Việt → transcript hiện đúng câu vừa nói.
 - [ ] Đổi sang "Nghe English" → nói tiếng Anh được nhận đúng.
 - [ ] Trẻ nói chen khi MILO đang đọc → MILO dừng đọc ngay (barge-in).
+- [ ] Bé nói mà chữ không hiện: dòng Micro + dòng chữ dưới micro phải
+      hiện rõ lý do (chưa nghe rõ / mất mạng / không thấy micro...),
+      không được im lặng như trước.
 
 ## 4. Camera Vision (G1.5)
 - [ ] Camera mặc định tắt, đèn webcam tắt.

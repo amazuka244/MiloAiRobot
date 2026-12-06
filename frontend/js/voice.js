@@ -10,11 +10,12 @@
 //   a level meter + push-to-talk recorder (audio stays in memory only).
 
 export class MiloVoice {
-  constructor({ onTranscript, onInterim, onLevel, onState } = {}) {
+  constructor({ onTranscript, onInterim, onLevel, onState, onSttError } = {}) {
     this.onTranscript = onTranscript || (() => {});
     this.onInterim = onInterim || (() => {});
     this.onLevel = onLevel || (() => {});
     this.onState = onState || (() => {});
+    this.onSttError = onSttError || (() => {});
     this.lang = 'vi-VN';
     this.listening = false;
     this.stream = null;
@@ -22,6 +23,9 @@ export class MiloVoice {
     this.analyser = null;
     this.raf = 0;
     this.recognition = null;
+    // Last recognition error, for the restart backoff below.
+    this._lastError = null;      // { code, at }
+    this._restartTimer = 0;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     this.sttAvailable = !!SR;
     this.SR = SR;
@@ -79,11 +83,44 @@ export class MiloVoice {
       }
       if (finalText.trim()) this.onTranscript(finalText.trim());
     };
-    rec.onend = () => { if (this.listening) { try { rec.start(); } catch (_) {} } };
-    rec.onerror = (e) => {
-      if (e.error === 'not-allowed') { this.onState('Chưa được cấp quyền micro. Hãy cho phép trong trình duyệt.'); this.stop(); }
+    rec.onend = () => {
+      if (!this.listening || this.recognition !== rec) return;
+      // A hard error (network, no mic, service blocked) restarts after
+      // 3s instead of instantly, or it would spin error -> restart ->
+      // error forever without ever showing why. 'no-speech' (the child
+      // just didn't speak loud enough) restarts at once, as before.
+      const hard = this._lastError
+        && ['network', 'audio-capture', 'service-not-allowed', 'language-not-supported'].includes(this._lastError.code)
+        && Date.now() - this._lastError.at < 3000;
+      const delay = hard ? 3000 : 0;
+      clearTimeout(this._restartTimer);
+      this._restartTimer = setTimeout(() => {
+        if (!this.listening || this.recognition !== rec) return;
+        try { rec.start(); } catch (_) {}
+      }, delay);
     };
-    try { rec.start(); } catch (_) {}
+    // Every recognition error used to be swallowed except 'not-allowed',
+    // so the child could talk forever while the page showed nothing.
+    // Now each error says plainly what happened and what to do.
+    rec.onerror = (e) => {
+      const code = (e && e.error) || 'unknown';
+      this._lastError = { code, at: Date.now() };
+      const msg = {
+        'not-allowed': 'Chưa được cấp quyền micro. Bấm biểu tượng micro trên thanh địa chỉ rồi cho phép.',
+        'no-speech': 'MILO chưa nghe rõ — bé nói to hơn, gần micro hơn một chút nhé.',
+        'network': 'Không nối được dịch vụ nhận dạng giọng nói (cần mạng). Kiểm tra mạng rồi thử lại.',
+        'audio-capture': 'Không tìm thấy micro, hoặc micro đang bị chương trình khác giữ.',
+        'service-not-allowed': 'Trình duyệt chặn dịch vụ nhận dạng giọng nói (thử Chrome hoặc Edge, mở qua http://127.0.0.1:8765).',
+        'language-not-supported': 'Ngôn ngữ nghe này trình duyệt không hỗ trợ. Đổi sang ngôn ngữ kia thử xem.',
+        'aborted': 'Nhận dạng vừa bị dừng.',
+      }[code] || `Nhận dạng giọng nói lỗi (${code}).`;
+      this.onState(msg);
+      this.onSttError(code, msg);
+      if (code === 'not-allowed') this.stop();
+    };
+    try { rec.start(); } catch (_) {
+      this.onState('Không khởi động được nhận dạng giọng nói trên trình duyệt này.');
+    }
   }
 
   setLang(lang) {
@@ -96,6 +133,7 @@ export class MiloVoice {
   stop() {
     this.listening = false;
     if (this.raf) cancelAnimationFrame(this.raf);
+    clearTimeout(this._restartTimer);
     if (this.recognition) { try { this.recognition.onend = null; this.recognition.stop(); } catch (_) {} this.recognition = null; }
     if (this.stream) this.stream.getTracks().forEach(t => t.stop());
     this.stream = null;
