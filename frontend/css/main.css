@@ -54,6 +54,7 @@ button:active{transform:translateY(0)}
   box-shadow:0 10px 22px rgba(106,92,255,.35), inset 0 1px 0 #ffffff66;
 }
 .brand-name{font-size:21px;font-weight:900;letter-spacing:3px;line-height:1}
+.version-badge{font-size:10px;font-weight:800;letter-spacing:.5px;color:#1d8a64;background:#e9faf3;border:1px solid #bfeeda;border-radius:20px;padding:3px 8px;vertical-align:3px;white-space:nowrap}
 .brand-sub{font-size:9px;letter-spacing:2.2px;color:var(--muted);margin-top:4px;font-weight:600}
 .top-actions{display:flex;align-items:center;gap:14px}
 .connection{font-size:12px;color:var(--ink-soft);font-weight:500;display:flex;align-items:center}

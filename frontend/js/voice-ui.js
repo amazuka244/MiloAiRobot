@@ -131,6 +131,10 @@ ai.loadStatus().then((s) => {
     el.classList.toggle('on', !!s.ai_configured);
     el.classList.toggle('off', !s.ai_configured);
     $('aiEngine').textContent = s.ai_configured ? (s.ai_provider === 'meta' ? 'Muse (Meta API)' : 'OpenAI') : 'Não dự phòng (offline)';
+    // App version badge (topbar): the single number that tells Richard
+    // whether the fix he asked for is in the copy he is running.
+    const av = $('appVersion');
+    if (av) av.textContent = 'v' + (s.version || '?');
     // Voice badge: show which TTS engine is really active. When the
     // server has no engine, MILO falls back to the robotic browser
     // voice - say so plainly instead of letting it sound "unfixed".

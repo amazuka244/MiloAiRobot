@@ -1,8 +1,13 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
+if exist VERSION (
+  set /p APPVER=<VERSION
+) else (
+  set "APPVER=?"
+)
 echo ==========================================
-echo        MILO AI ROBOT - V1 (run.bat moi)
+echo        MILO AI ROBOT - V1 - Phien ban %APPVER%
 echo        Tu tat server cu + tu cai giong neural
 echo ==========================================
 where py >nul 2>nul

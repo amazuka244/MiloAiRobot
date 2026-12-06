@@ -44,6 +44,20 @@ import milo_brain
 import milo_memory
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+# Single source of truth for the app version (file VERSION at repo root).
+# Shown in: the server boot banner, /api/status, the web UI topbar, and
+# run.bat. Bump it on every release so Richard can tell at a glance
+# whether the fix he asked for is in the copy he is running.
+def _read_version():
+    try:
+        return (PROJECT_ROOT / "VERSION").read_text(
+            encoding="utf-8").strip().splitlines()[0].strip()
+    except Exception:
+        return "1.3.0-dev"
+
+
+VERSION = _read_version()
 # When packaged as MILO.exe (PyInstaller), the frontend travels inside the
 # bundle (read-only temp), while .env and the brain database must live in
 # a writable folder NEXT TO the exe.
@@ -608,6 +622,7 @@ class MiloHandler(SimpleHTTPRequestHandler):
             provider = _provider()
             return self._send_json({
                 "ok": True,
+                "version": VERSION,
                 "ai_configured": provider != "offline",
                 "ai_provider": provider,
                 "ai_mode": provider if provider != "offline" else "offline-fallback",
@@ -830,7 +845,7 @@ def main():
     # a log, Python block-buffers prints and the boot lines (especially
     # the GIONG voice line) would sit invisible in the buffer.
     print("=" * 52, flush=True)
-    print("MILO V1 - G0/G1/G1.5 + G2 MIC + G3 AI", flush=True)
+    print(f"MILO V1 - v{VERSION} - G0/G1/G1.5 + G2 MIC + G3 AI", flush=True)
     print(f"Mo trinh duyet: {url}", flush=True)
     print("AI provider:", _provider(),
           f"(model: {META_MODEL})" if _provider() == "meta" else

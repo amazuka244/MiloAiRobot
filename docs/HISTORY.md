@@ -194,6 +194,14 @@ chiếm cổng 8765 rồi mới chạy bản mới (khỏi cần `stop.bat` trư
 thêm dòng đầu `run.bat moi` để phân biệt bản cũ/mới. Dặn Richard xóa
 file `run.bat` cũ trên Desktop, chỉ dùng `run.bat` trong thư mục dự án.
 
+**20:09 — "Cho thêm cái ver vào để biết đã sửa hay chưa".** Thêm số
+phiên bản `1.3.0` — một nguồn duy nhất là file `VERSION` ở gốc repo
+(tăng số mỗi lần phát hành): hiện ở 4 chỗ — cửa sổ đen của `run.bat`
+(`Phien ban: 1.3.0`), dòng khởi động của server (`MILO V1 - v1.3.0`),
+trường `version` trong `GET /api/status`, và huy hiệu nhỏ `v1.3.0` cạnh
+chữ MILO trên giao diện web. Nhìn số là biết ngay bản đang chạy đã có
+bản sửa mình cần hay chưa, khỏi đoán bản cũ/mới.
+
 ## Còn dở / chưa kiểm chứng trên máy thật
 
 - Giọng neural trên máy nhà (xem `checklist.md` mục 1).
