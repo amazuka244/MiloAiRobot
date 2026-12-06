@@ -391,6 +391,33 @@ def synthesize_tts(text, lang):
     return None
 
 
+def _tts_status():
+    """Which voice engine the server can actually use right now.
+
+    Returns a small dict for /api/status and the UI voice badge, so a
+    missing engine is visible instead of silently falling back to the
+    robotic browser voice. Checks are cheap and cached: the edge-tts
+    import is probed once per process.
+    """
+    if not hasattr(_tts_status, "_edge_ok"):
+        try:
+            import edge_tts  # noqa: F401
+            _tts_status._edge_ok = True
+        except Exception:
+            _tts_status._edge_ok = False
+    edge_ok = _tts_status._edge_ok
+    openai_ok = bool(_api_key())
+    if openai_ok:
+        engine, label = "openai-nova", "Neural: OpenAI nova"
+    elif edge_ok:
+        engine, label = "edge", "Neural: Hoài My (Edge)"
+    else:
+        engine, label = "browser-fallback", "Giọng trình duyệt (rô-bốt)"
+    return {"engine": engine, "label": label, "edge_installed": edge_ok,
+            "openai_configured": openai_ok,
+            "voice_vi": _tts_voice("vi"), "voice_en": _tts_voice("en")}
+
+
 # ---------------------------------------------------------------------------
 # Face enrollment profiles (opt-in, parent-managed).
 #
@@ -587,6 +614,7 @@ class MiloHandler(SimpleHTTPRequestHandler):
                 "chat_model": _provider_model(provider),
                 "providers": _settings_status(),
                 "realtime_available": bool(_api_key()),
+                "tts": _tts_status(),
                 "stages": {"G0": True, "G1": True, "G1.5-camera": True,
                            "G2-mic": True, "G3-ai": True},
             })

@@ -131,8 +131,22 @@ ai.loadStatus().then((s) => {
     el.classList.toggle('on', !!s.ai_configured);
     el.classList.toggle('off', !s.ai_configured);
     $('aiEngine').textContent = s.ai_configured ? (s.ai_provider === 'meta' ? 'Muse (Meta API)' : 'OpenAI') : 'Não dự phòng (offline)';
+    // Voice badge: show which TTS engine is really active. When the
+    // server has no engine, MILO falls back to the robotic browser
+    // voice - say so plainly instead of letting it sound "unfixed".
+    const ve = $('voiceEngine');
+    if (ve) {
+      if (s.tts && s.tts.label) {
+        ve.textContent = s.tts.label;
+        ve.style.color = s.tts.engine === 'browser-fallback' ? '#c0392b' : '';
+      } else {
+        ve.textContent = 'Không rõ (cũ)';
+      }
+    }
   } else {
     el.textContent = 'AI: không thấy server';
     $('aiEngine').textContent = 'server-unreachable';
+    const ve = $('voiceEngine');
+    if (ve) ve.textContent = 'server-unreachable';
   }
 });

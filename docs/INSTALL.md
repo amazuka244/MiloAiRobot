@@ -32,10 +32,8 @@ Nhấn `Ctrl + C` trong cửa sổ terminal, hoặc đóng cửa sổ terminal.
 Sau khi trang MILO mở, kéo xuống mục Camera Vision, bấm **Bật camera** và cấp quyền. Xem `docs/CAMERA_VISION.md` để kiểm thử và xử lý lỗi.
 
 ## Không cần
-- Không cần `pip install`.
-- Không cần API Key.
-- Không cần kết nối tài khoản OpenAI.
-- Không cần API Key.
+- Không cần API Key để chạy bản offline (não dự phòng + giọng Edge neural).
+- Giọng neural cần thư viện `edge-tts` — `run.bat` tự cài một lần khi máy chưa có (hoặc `pip install -r requirements.txt` khi chạy tay).
 - Không cần Internet cho giao diện cơ bản; Camera Vision cần Internet để tải thư viện/model ở lần đầu (trừ khi sau này đóng gói model local).
 
 ## Xử lý lỗi

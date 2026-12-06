@@ -31,7 +31,7 @@ MILO là robot bạn đồng hành cho hai trẻ: giao tiếp tự nhiên như n
 | Học qua trò chuyện tự nhiên | Có – đúng mục tiêu cốt lõi, không giáo án (docs/PROJECT_GOAL.md) |
 
 ## Công nghệ
-Python standard library + HTML/CSS/JavaScript + MediaPipe Tasks Vision tải qua CDN. Không cần pip install; cần Internet lần đầu dùng Camera Vision.
+Python standard library + HTML/CSS/JavaScript + MediaPipe Tasks Vision tải qua CDN. Giọng neural của MILO cần thư viện `edge-tts` (miễn phí, không key) — `run.bat` tự cài một lần duy nhất khi máy chưa có; nếu chạy server bằng tay thì `pip install -r requirements.txt`. Cần Internet lần đầu dùng Camera Vision và giọng neural.
 
 ## Quyền riêng tư
 Server chỉ bind vào `127.0.0.1`, không mở ra mạng LAN. Không có ghi âm. Video được xử lý trong trình duyệt, không lưu và không gửi tới server MILO. Trình duyệt tải thư viện/model từ CDN khi khởi động detector.
