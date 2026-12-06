@@ -151,13 +151,26 @@
       if (name) {
         const child = (typeof window.MiloCurrentChild === 'function')
           ? window.MiloCurrentChild() : 'child1';
+        // Like the OCR save before v1.3.11, this used to swallow every
+        // failure silently (e.g. 404 on a server older than 1.3.9), so
+        // the history stayed empty with no clue why. Now the result
+        // is checked and a failed save says so in the face panel.
         fetch('/api/recognitions', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ child, kind: 'seen', text: `Nhận ra ${name} qua camera` }),
-        }).then(() => {
-          if (window.MiloRefreshRecognitions) window.MiloRefreshRecognitions();
-          if (window.MiloRefreshDiary) window.MiloRefreshDiary();
-        }).catch(() => {});
+        }).then(async (r) => {
+          const d = await r.json().catch(() => null);
+          if (r.ok && d && d.ok) {
+            if (window.MiloRefreshRecognitions) window.MiloRefreshRecognitions();
+            if (window.MiloRefreshDiary) window.MiloRefreshDiary();
+          } else {
+            const st = document.getElementById('faceEnrollStatus');
+            if (st) st.textContent = `Nhận ra ${name} nhưng chưa lưu được vào lịch sử (server bản cũ — mở lại run.bat bản 1.3.9 trở lên).`;
+          }
+        }).catch(() => {
+          const st = document.getElementById('faceEnrollStatus');
+          if (st) st.textContent = `Nhận ra ${name} nhưng chưa lưu được vào lịch sử (không nối được server).`;
+        });
       }
     }
   }
@@ -177,12 +190,18 @@
 
   // --- server profiles -------------------------------------------------
 
+  // Did the profile list load at all? Before v1.3.12 the panel could
+  // not tell "no profiles enrolled yet" from "could not load profiles",
+  // so both showed the same empty line and looked like missing data.
+  let profilesLoadFailed = false;
+
   async function fetchProfiles() {
     try {
       const res = await fetch('/api/faces');
       const data = await res.json();
-      if (data && data.ok && Array.isArray(data.faces)) profiles = data.faces;
-    } catch (e) { /* server unreachable: keep whatever we have */ }
+      if (data && data.ok && Array.isArray(data.faces)) { profiles = data.faces; profilesLoadFailed = false; }
+      else profilesLoadFailed = true;
+    } catch (e) { profilesLoadFailed = true; /* server unreachable: keep whatever we have */ }
     return profiles;
   }
 
@@ -363,8 +382,12 @@
 
   function renderProfileList() {
     if (!profileList) return;
+    if (profilesLoadFailed && !profiles.length) {
+      profileList.textContent = 'Chưa tải được hồ sơ khuôn mặt (server chưa chạy hoặc đang chạy bản cũ?).';
+      return;
+    }
     if (!profiles.length) {
-      profileList.textContent = 'Chưa có hồ sơ khuôn mặt nào. MILO đang chào mọi người như khách.';
+      profileList.textContent = 'Chưa có hồ sơ khuôn mặt nào — nhập tên rồi bấm Chụp mẫu để MILO bắt đầu nhận ra người này.';
       return;
     }
     profileList.innerHTML = '';

@@ -7,7 +7,12 @@ const recogSummaryEl = document.getElementById('recogSummary');
 let recogDate = new Date();
 
 function recogFmt(d) {
-  return d.toISOString().slice(0, 10); // local-safe for display purposes
+  // Local date (YYYY-MM-DD): the server stores entries under the
+  // machine's local date, so toISOString (UTC) asked for the wrong day
+  // during the first 7 hours of every day in Vietnam and the history
+  // looked empty even when it was not.
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 function recogDayLabel(d) {
@@ -28,7 +33,7 @@ async function loadRecognitions() {
       : `${recogDayLabel(recogDate)}: chưa nhận diện được gì.`;
     recogList.innerHTML = '';
     if (!entries.length) {
-      recogList.innerHTML = '<li class="diary-empty">Chưa có gì trong ngày này. Đưa sách ra trước camera rồi bấm “Đọc chữ” là ảnh + chữ tự lưu vào đây!</li>';
+      recogList.innerHTML = '<li class="diary-empty">Chưa có gì trong ngày này. Đưa sách ra trước camera rồi bấm “Đọc chữ” là ảnh + chữ tự lưu vào đây — hoặc lưu hồ sơ khuôn mặt để MILO ghi lại mỗi lần nhận ra người quen!</li>';
       return;
     }
     for (const e of entries) {

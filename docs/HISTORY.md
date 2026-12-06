@@ -385,3 +385,19 @@ diện web). Nay kiểm tra thật từng bước (copy xong chưa, biểu tư�
 chưa) mới báo xong, và tạo 2 biểu tượng: "MILO" (giao diện web) +
 "MILO Pet" (chú tắc kè). Chạy `cai-dat.bat` một lần trong thư mục dự án
 rồi từ đó chỉ bấm đúp 2 biểu tượng trên Desktop, khỏi vào Downloads nữa.
+**21:55 — "Phần nhận diện mặt ko thấy có data và ko thấy lịch sử".**
+Nguyên nhân chính: **chưa có khuôn mặt nào được lưu** — nhận diện chỉ
+khớp được với hồ sơ đã chụp mẫu; chưa chụp mẫu thì không có gì để nhận
+ra, không có gì để ghi lịch sử, và panel cũng không nói rõ điều đó
+(chưa phân biệt được "chưa có hồ sơ" với "không tải được hồ sơ").
+Sửa ở **v1.3.12**: (1) panel Hồ sơ khuôn mặt nay nói rõ từng trường
+hợp — chưa tải được (server chưa chạy/bản cũ) hay chưa có hồ sơ nào
+(kèm hướng dẫn: nhập tên rồi bấm Chụp mẫu); (2) khi MILO nhận ra một
+người, lệnh lưu lịch sử nay kiểm tra kết quả thật như OCR ở 1.3.11 —
+lưu lỗi thì báo rõ trong panel thay vì mất im lặng; (3) **lỗi ngày
+giờ:** lịch sử + nhật ký hỏi server bằng ngày UTC (`toISOString`)
+trong khi server lưu theo ngày giờ máy (giờ VN) — nên 0h–7h sáng mỗi
+ngày panel hỏi nhầm sang ngày hôm trước và hiện trống dù có dữ liệu;
+nay cả hai panel đều dùng ngày giờ địa phương. Kiểm chứng tại Muse:
+cú pháp 3 file JS OK; test ngày 02:00 giờ VN cho ra ngày địa phương
+07/12 thay vì ngày UTC 06/12 như trước.

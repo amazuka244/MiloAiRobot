@@ -88,6 +88,10 @@ lỗi gặp phải khi không đạt (chụp màn hình hoặc copy đúng dòng
 - [ ] Bé xuất hiện trước camera → MILO chào đúng tên, tự đổi hồ sơ.
 - [ ] Panel "Ảnh MILO đã nhận diện" ghi một dòng "Nhận ra <tên> qua
       camera" mỗi lần MILO nhận ra người quen (bé, người nhà, khách quen).
+- [ ] Panel "Hồ sơ khuôn mặt": chưa có hồ sơ thì ghi rõ phải nhập tên
+      rồi bấm Chụp mẫu; server chưa chạy thì ghi rõ chưa tải được.
+- [ ] Lịch sử nhận diện + nhật ký hiện đúng ngày hôm đó kể cả lúc
+      0h–7h sáng (ngày giờ địa phương, không lệch sang ngày UTC).
 - [ ] Người lạ đến nhà đứng trước camera đủ lâu → lưu thành
       "Người không tên", không lưu ảnh.
 - [ ] Có người gọi tên người đó ("Chào cô Lan!") → MILO tự gắn tên.

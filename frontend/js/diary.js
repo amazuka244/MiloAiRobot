@@ -6,7 +6,11 @@ const summaryEl = document.getElementById('diarySummary');
 let shownDate = new Date();
 
 function fmt(d) {
-  return d.toISOString().slice(0, 10); // local-safe for display purposes
+  // Local date (YYYY-MM-DD): the server stores entries under the
+  // machine's local date, so toISOString (UTC) asked for the wrong day
+  // during the first 7 hours of every day in Vietnam.
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 function dayLabel(d) {
