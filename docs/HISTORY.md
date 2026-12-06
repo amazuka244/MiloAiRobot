@@ -167,6 +167,23 @@ DUYỆT + hướng dẫn sửa), và làm 2 file: `checklist.md` (gốc repo —
 nghiệm thu Windows đầy đủ, giọng nói kiểm tra kỹ nhất, có 2 dòng bằng
 chứng cần báo lại) và `docs/HISTORY.md` (file này).
 
+**16:23 — "Đóng kiểu gì".** Richard hỏi cách tắt server cũ. Thật ra
+`stop.bat` cũ KHÔNG tắt được gì — chỉ in dòng chữ bảo đóng cửa sổ
+terminal. Đã viết lại `stop.bat` cho tắt thật: tìm tiến trình đang chiếm
+cổng 8765 (netstat) rồi taskkill (`a8f9337`).
+
+**16:25 — "Ấn run lần này ko chạy".** Lỗi nằm trong `run.bat` mới: trong
+file .bat, `%errorlevel%` bên trong khối lệnh `(...)` chỉ được tính lúc
+đọc khối, không cập nhật sau mỗi lệnh — nên câu kiểm tra sau `pip
+install` luôn dùng giá trị cũ, in cảnh báo `[CANH BAO] Khong cai duoc
+edge-tts` ngay cả khi cài thành công; thêm `pip install -q` giấu hết
+tiến trình (nhìn như treo) và không có kiểm tra cổng (server cũ còn
+chiếm 8765 thì server mới crash với traceback khó hiểu). Đã viết lại
+`run.bat`: dùng toán tử `||` thay cho kiểm tra `%errorlevel%` trong
+khối, bỏ `-q` để pip hiện tiến trình, thêm kiểm tra cổng 8765 (đang bị
+chiếm thì báo rõ "chạy stop.bat trước" rồi dừng, không crash), in
+`Python: ...` và mã lỗi khi server dừng để dễ chẩn đoán.
+
 ## Còn dở / chưa kiểm chứng trên máy thật
 
 - Giọng neural trên máy nhà (xem `checklist.md` mục 1).
