@@ -90,18 +90,46 @@ async function readImage(source, sourceName) {
     if (resultEl) resultEl.textContent = `MILO đọc được: “${text}”`;
     setStatus(`Đọc xong (${sourceName}). MILO sẽ đọc to cho bạn nghe!`);
     // Save the photo + the text into the recognition history (and the
-    // daily diary too, server-side) so parents can open it later.
+    // daily diary too, server-side) so parents can open it later. The
+    // save result is shown plainly: before this, a failed save (e.g.
+    // the server still running an older version without /api/recognitions)
+    // vanished silently and the history stayed empty.
     const image = await snapshotDataUrl(source);
-    fetch('/api/recognitions', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ child: window.MiloCurrentChild ? window.MiloCurrentChild() : 'child1', kind: 'read', text, image }),
-    }).then(() => {
+    const child = window.MiloCurrentChild ? window.MiloCurrentChild() : 'child1';
+    let saveMsg = 'Đọc xong!';
+    let saved = false;
+    try {
+      const r = await fetch('/api/recognitions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ child, kind: 'read', text, image }),
+      });
+      const d = await r.json().catch(() => null);
+      saved = r.ok && d && d.ok;
+    } catch (_) { saved = false; }
+    if (saved) {
+      saveMsg = 'Đọc xong! Đã lưu vào Lịch sử nhận diện.';
       if (window.MiloRefreshRecognitions) window.MiloRefreshRecognitions();
       if (window.MiloRefreshDiary) window.MiloRefreshDiary();
-    }).catch(() => {});
-    // Read it aloud with MILO's neural voice (or the browser fallback).
+    } else {
+      // Old server (before 1.3.8): no /api/recognitions. Fall back to
+      // the diary alone so the text is never silently lost.
+      let savedOld = false;
+      try {
+        const r2 = await fetch('/api/diary', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ child, kind: 'read', text }),
+        });
+        savedOld = r2.ok;
+      } catch (_) { savedOld = false; }
+      saveMsg = savedOld
+        ? 'Đọc xong! Đã lưu vào nhật ký (server đang chạy bản cũ — mở lại run.bat bản 1.3.8 trở lên để lưu cả ảnh).'
+        : 'Đọc xong nhưng CHƯA lưu được — kiểm tra server có đang chạy không.';
+      if (window.MiloRefreshDiary) window.MiloRefreshDiary();
+    }
+    // Read it aloud with MILO's neural voice (silent when no neural
+    // engine - the robotic browser voice was removed in v1.3.9).
     try { await speakAloud(text); } catch (_) { /* reading failed, text still shown */ }
-    setStatus('Đọc xong!');
+    setStatus(saveMsg);
   } catch (e) {
     console.warn('[MILO OCR]', e);
     setStatus('Chưa đọc được — cần mạng lần đầu để tải bộ nhận diện chữ. Thử lại nhé!');

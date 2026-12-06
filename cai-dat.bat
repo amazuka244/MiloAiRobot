@@ -21,13 +21,33 @@ if not exist backend\server.py (
 echo Dang copy du an vao C:\MILO ...
 mkdir C:\MILO 2>nul
 robocopy . C:\MILO /E /XD .git data __pycache__ dist build /XF *.pyc >nul
-echo Dang tao bieu tuong MILO tren Desktop ...
-powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut($env:USERPROFILE + '\Desktop\MILO.lnk'); $s.TargetPath = 'C:\MILO\run.bat'; $s.WorkingDirectory = 'C:\MILO'; $s.Description = 'MILO AI ROBOT'; $s.Save()"
+if not exist C:\MILO\run.bat (
+  echo [LOI] Copy that bai - khong thay C:\MILO\run.bat sau khi copy.
+  echo Thu chay cai-dat.bat bang quyen Admin (chuot phai ^> Run as administrator).
+  pause
+  exit /b 1
+)
+echo [OK] Da copy xong vao C:\MILO.
+echo Dang tao 2 bieu tuong tren Desktop (MILO va MILO Pet) ...
+powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut($env:USERPROFILE + '\Desktop\MILO.lnk'); $s.TargetPath = 'C:\MILO\run.bat'; $s.WorkingDirectory = 'C:\MILO'; $s.Description = 'MILO AI ROBOT'; $s.Save(); $p = $ws.CreateShortcut($env:USERPROFILE + '\Desktop\MILO Pet.lnk'); $p.TargetPath = 'C:\MILO\desktop\run_pet.bat'; $p.WorkingDirectory = 'C:\MILO\desktop'; $p.Description = 'MILO Desktop Pet'; $p.Save()"
+if not exist "%USERPROFILE%\Desktop\MILO.lnk" (
+  echo [LOI] Khong tao duoc bieu tuong MILO tren Desktop.
+  echo Thu chay cai-dat.bat bang quyen Admin (chuot phai ^> Run as administrator).
+  pause
+  exit /b 1
+)
+if not exist "%USERPROFILE%\Desktop\MILO Pet.lnk" (
+  echo [CANH BAO] Khong tao duoc bieu tuong MILO Pet - bieu tuong MILO thi co roi.
+  echo Chu tac ke van mo duoc bang C:\MILO\desktop\run_pet.bat.
+  pause
+  exit /b 0
+)
 echo.
 echo ==========================================
-echo  Cai xong! Tu nay chi can bam dup vao
-echo  bieu tuong MILO tren Desktop la chay.
+echo  Cai xong! Tu nay:
+echo  - Bam dup "MILO" tren Desktop: mo giao dien MILO.
+echo  - Bam dup "MILO Pet" tren Desktop: mo chu tac ke tren man hinh.
 echo  (MILO nam o C:\MILO, khong con phu thuoc
-echo   vao thu muc Desktop hay thu muc giai nen nua.)
+echo   vao thu muc Downloads hay thu muc giai nen nua.)
 echo ==========================================
 pause

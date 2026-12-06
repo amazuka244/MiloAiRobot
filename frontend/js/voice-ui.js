@@ -41,6 +41,8 @@ function speak(text, mood, fromNudge = false) {
 
 async function handleChildSpeech(text) {
   nudge.cancel();
+  lastFinalAt = Date.now();
+  lastHeardLogged = text; // the final is logged server-side via /api/chat
   // Visitors listen for names being called ("Chào cô Lan!").
   window.dispatchEvent(new CustomEvent('milo:child-speech', { detail: { text } }));
   $('transcript').textContent = `Trẻ nói: “${text}”`;
@@ -60,9 +62,29 @@ async function handleChildSpeech(text) {
 // Expose for app.js (typed quick-test also goes through G3).
 window.MiloHandleSpeech = handleChildSpeech;
 
+// What MILO hears while listening must reach the log, even when the
+// recognizer never produces a final sentence: an interim line that
+// stays unchanged for 2s gets saved as "Nghe" in the diary. A final
+// sentence arriving first suppresses it, so nothing is logged twice.
+let lastFinalAt = 0;
+let lastHeardLogged = '';
+let interimTimer = 0;
+function logHeardLater(text) {
+  clearTimeout(interimTimer);
+  interimTimer = setTimeout(() => {
+    if (!text || text === lastHeardLogged) return;
+    if (Date.now() - lastFinalAt < 2000) return; // a final just came in
+    lastHeardLogged = text;
+    fetch('/api/diary', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ child: currentChild(), kind: 'heard', text }) })
+      .then(() => { if (window.MiloRefreshDiary) window.MiloRefreshDiary(); })
+      .catch(() => {});
+  }, 2000);
+}
+
 const voice = new MiloVoice({
   onTranscript: handleChildSpeech,
-  onInterim: (t) => { nudge.cancel(); $('transcript').textContent = `Đang nghe: “${t}…”`; const a = $('avatar'); if (a) a.dataset.state = 'listening'; },
+  onInterim: (t) => { nudge.cancel(); $('transcript').textContent = `Đang nghe: “${t}…”`; const a = $('avatar'); if (a) a.dataset.state = 'listening'; logHeardLater(t); },
   onLevel: (v) => { $('micLevel').value = Math.round(v * 100); },
   onState: (t) => { $('micState').textContent = t; },
   // Recognition errors used to be silent: the child talked, nothing

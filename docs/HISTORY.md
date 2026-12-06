@@ -366,3 +366,22 @@ chỉ khởi động 1 lần trong 60ms (backoff chạy), no-speech hiện câu 
 + khởi động lại ngay. Nhận dạng thật trên Chrome Windows vẫn cần Richard
 xác nhận (xem cột Mức âm thanh có nhảy khi bé nói không + dòng Micro
 hiện gì).
+**21:51 — "Chỗ đag nghe nghe thấy gì phải lưu vào log" + "Nhận diện ảnh
+rồi chưa thấy lưu" + ảnh chụp phải vào Downloads mở run_pet.bat.** Ba
+việc một bản **v1.3.11**: (1) **Nghe được gì cũng lưu:** câu cuối của bé
+đã lưu vào nhật ký qua /api/chat từ trước, nhưng chữ đang nghe dở
+(interim) mà không thành câu hoàn chỉnh thì mất hẳn. Nay interim đứng
+yên 2 giây mà chưa có câu hoàn chỉnh sẽ tự lưu vào nhật ký dạng "Nghe"
+(câu hoàn chỉnh đến trước thì chặn, không ghi trùng). (2) **OCR nhận
+được mà không thấy lưu:** nguyên nhân chính — `ocr.js` chỉ gửi
+`/api/recognitions` và nuốt mọi lỗi im lặng (kể cả 404 khi server đang
+chạy bản cũ chưa có endpoint này), nên chữ nhận được mất hẳn mà trang
+vẫn hiện "Đọc xong!". Nay kiểm tra kết quả lưu: thành công thì báo "Đã
+lưu vào Lịch sử nhận diện"; thất bại thì tự lưu dự phòng vào nhật ký
+(dạng "Đọc chữ") và báo rõ server đang chạy bản cũ. (3) **Vẫn phải vào
+Downloads mở run_pet.bat:** `cai-dat.bat` trước đây báo "Cài xong!"
+kể cả khi copy/tạo biểu tượng thất bại, và chỉ tạo 1 biểu tượng (giao
+diện web). Nay kiểm tra thật từng bước (copy xong chưa, biểu tượng có
+chưa) mới báo xong, và tạo 2 biểu tượng: "MILO" (giao diện web) +
+"MILO Pet" (chú tắc kè). Chạy `cai-dat.bat` một lần trong thư mục dự án
+rồi từ đó chỉ bấm đúp 2 biểu tượng trên Desktop, khỏi vào Downloads nữa.

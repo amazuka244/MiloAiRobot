@@ -60,6 +60,8 @@ lỗi gặp phải khi không đạt (chụp màn hình hoặc copy đúng dòng
 - [ ] Bé nói mà chữ không hiện: dòng Micro + dòng chữ dưới micro phải
       hiện rõ lý do (chưa nghe rõ / mất mạng / không thấy micro...),
       không được im lặng như trước.
+- [ ] Câu bé nói dở (hiện "Đang nghe..." rồi dừng, không thành câu hoàn
+      chỉnh) vẫn được lưu vào nhật ký dạng "Nghe" sau 2 giây.
 
 ## 4. Camera Vision (G1.5)
 - [ ] Camera mặc định tắt, đèn webcam tắt.
@@ -99,6 +101,8 @@ lỗi gặp phải khi không đạt (chụp màn hình hoặc copy đúng dòng
 - [ ] Chữ đã đọc được lưu vào nhật ký dạng "Đọc chữ".
 - [ ] Panel "Ảnh MILO đã nhận diện": ảnh + chữ đã đọc hiện theo ngày,
       bấm ảnh xem to; sự kiện camera "Nhìn thấy" cũng có trong lịch sử.
+- [ ] Sau khi bấm "Đọc chữ", dòng trạng thái báo rõ đã lưu vào đâu
+      (Lịch sử nhận diện / nhật ký nếu server bản cũ / chưa lưu được).
 
 ## 8. Nhân vật tắc kè + 3D
 - [ ] Tắc kè là nhân vật mặc định; nút đổi sang "Bạn MILO" hoạt động.
