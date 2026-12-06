@@ -254,6 +254,21 @@ giong neural.` hoặc `[LOI] Khong cai duoc edge-tts` kèm lời dặn chụp m�
 hình gửi Muse. Chủ nhân chỉ cần chạy run.bat bản mới rồi đọc dòng lý do
 dưới ô chọn giọng (hoặc dòng [OK]/[LOI] trong cửa sổ đen) là biết ngay
 nguyên nhân thật.
+**20:49 — "Chạy file stop rồi mà hình như server vẫn chạy tại ko xoá đc
+thư mục để update".** `stop.bat` cũ chỉ tìm tiến trình qua cổng 8765,
+nên có 2 kẽ hở: (1) desktop pet (`milo_desktop.py`) có thể tự khởi động
+lại server sau khi bị tắt; (2) chính cửa sổ `stop.bat` đang mở (dừng ở
+`pause`) cũng khóa thư mục vì thư mục đang là thư mục làm việc của nó —
+Windows không cho xóa thư mục đang được một tiến trình dùng làm thư mục
+làm việc. Sửa ở **v1.3.5**: `stop.bat` mới tắt server bằng 2 cách (cổng
+8765 + tìm tiến trình Python/MILO.exe theo dòng lệnh chứa `server.py` /
+`milo_desktop.py` / `MILO.exe`), kiểm tra lại cổng và báo `[OK] Server
+MILO da tat han.` hoặc `[LOI]`, rồi rời khỏi thư mục dự án (`cd %TEMP%`)
+trước khi dừng ở `pause` để chính nó không khóa thư mục nữa. `run.bat`
+cũng tắt luôn desktop pet trước khi cài giọng, tránh pet khởi động lại
+server cũ trong lúc pip đang cài. Cách cập nhật đúng: chạy `stop.bat`
+bản mới → đóng cửa sổ của nó → xóa/giải nén đè thư mục (hoặc chạy
+`cai-dat.bat` để cập nhật `C:\MILO`).
 
 ## Còn dở / chưa kiểm chứng trên máy thật
 

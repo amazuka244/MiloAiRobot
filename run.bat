@@ -38,7 +38,10 @@ if %errorlevel%==0 (
 )
 echo Python: %PY%
 REM Neu server MILO cu van dang chay (chiem cong 8765) thi tat no di
-REM roi moi chay ban moi - khoi can chay stop.bat truoc nua.
+REM roi moi chay ban moi - khoi can chay stop.bat truoc nua. Cung tat
+REM desktop pet neu dang chay - khong thi no se tu khoi dong lai server
+REM cu trong luc pip dang cai giong, lam server moi khong mo cong duoc.
+powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'python.exe' -or $_.Name -eq 'pythonw.exe' -or $_.Name -eq 'MILO.exe' } | Where-Object { $_.CommandLine -match 'server.py|milo_desktop.py|MILO.exe' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" >nul 2>nul
 netstat -ano | findstr /R /C:":8765 .*LISTENING" >nul 2>nul
 if %errorlevel%==0 (
   echo Thay server cu dang chay - dang tat no...
