@@ -136,15 +136,31 @@ async function loadVoicePicker() {
         oa = $('voiceOpenaiSelect'), oaLabel = $('voiceOpenaiLabel'),
         hint = $('voiceHint');
   if (!vi || !en) return;
-  let v;
+  // If the page is new but the RUNNING server is old (new files extracted
+  // over a still-running old server), /api/voices does not exist yet and
+  // the dropdowns would be silently empty. Say why, right inside the
+  // dropdowns, instead of leaving them blank.
+  let v = null, loadError = null;
   try {
     const r = await fetch('/api/voices');
-    v = await r.json();
+    if (!r.ok) loadError = 'old-server';
+    else v = await r.json();
   } catch (e) {
-    if (hint) hint.textContent = 'Không tải được danh sách giọng (server chưa chạy?).';
+    loadError = 'no-server';
+  }
+  if (loadError || !v || !v.ok) {
+    const msg = loadError === 'old-server'
+      ? 'Server đang chạy là bản cũ — tắt server rồi mở lại run.bat bản 1.3.1 trở lên'
+      : 'Không nối được server — mở run.bat rồi tải lại trang (F5)';
+    [vi, en].forEach(sel => {
+      sel.innerHTML = '';
+      const o = document.createElement('option');
+      o.textContent = msg; o.disabled = true; sel.appendChild(o);
+      sel.disabled = true;
+    });
+    if (hint) hint.textContent = msg + '.';
     return;
   }
-  if (!v || !v.ok) return;
   const fill = (sel, list, current) => {
     sel.innerHTML = '';
     list.forEach(({id, label}) => {
@@ -183,6 +199,8 @@ async function loadVoicePicker() {
   en.addEventListener('change', () => save('voice_en', en.value));
   oa.addEventListener('change', () => save('voice_openai', oa.value));
 }
+
+ai.loadStatus().then((s) => {
   const el = $('aiStatus');
   if (s && s.ok) {
     el.textContent = s.ai_configured ? (s.ai_provider === 'meta' ? 'AI: Muse (Meta)' : 'AI: OpenAI') : 'AI: dự phòng offline';

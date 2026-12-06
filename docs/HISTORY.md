@@ -227,6 +227,19 @@ và hướng dẫn cách đúng, thay vì lỗi Python khó hiểu; (2) thêm
 và tạo biểu tượng "MILO" trên Desktop trỏ tới đó — từ đó chỉ cần bấm
 đúp vào biểu tượng, khỏi cần nhớ thư mục. Khi cài lại, thư mục `data`
 (trí nhớ của bé, bộ nhớ đệm giọng) không bị ghi đè.
+**20:39 — "Chỗ chọn giọng ko có gì để chọn à".** Lỗi do Muse: khi thêm bộ
+chọn giọng ở 1.3.1, đoạn sửa đã vô tình xóa mất dòng
+`ai.loadStatus().then((s) => {` trong `frontend/js/voice-ui.js`, để lại
+phần thân callback trơ trọi → lỗi cú pháp `Unexpected token '}'` ở dòng
+230, cả module không chạy được nên `loadVoicePicker()` không bao giờ
+chạy và 2 ô chọn trống trơn. (Bài học: lần kiểm tra 1.3.1 đã không bắt
+được lỗi này vì lệnh kiểm tra `node --check` bị chuỗi `&&`/`||` nuốt mất
+kết quả.) Sửa ở **v1.3.3**: khôi phục dòng `ai.loadStatus().then((s) =>
+{`; kiểm tra lại toàn bộ `frontend/js/*.js` bằng `node --check` (tất cả
+đều qua); thêm phòng ngừa trong `loadVoicePicker`: nếu server đang chạy
+là bản cũ (không có `/api/voices`) thì 2 ô chọn tự hiện dòng lý do thay
+vì trống. Kiểm chứng: `node --check` qua, `/api/voices` trả đủ danh mục
+tiếng Việt.
 
 ## Còn dở / chưa kiểm chứng trên máy thật
 
