@@ -269,6 +269,30 @@ cũng tắt luôn desktop pet trước khi cài giọng, tránh pet khởi độ
 server cũ trong lúc pip đang cài. Cách cập nhật đúng: chạy `stop.bat`
 bản mới → đóng cửa sổ của nó → xóa/giải nén đè thư mục (hoặc chạy
 `cai-dat.bat` để cập nhật `C:\MILO`).
+**20:55 — "Chạy file stop xong nó tắt luôn ko nhìn thấy gì mà cái
+run_pet nó vẫn chạy sao ấy ko tắt đc".** Pet là cửa sổ riêng, `stop.bat`
+cũ không tắt được nó, mà nó còn tự khởi động lại server sau khi bị tắt.
+Đã gửi riêng file `tat-pet.bat` (tắt cả pet lẫn server bằng dòng lệnh,
+rồi rời khỏi thư mục trước khi dừng) — từ 1.3.6 file này có sẵn trong
+repo. Cách tắt pet không cần file: bấm chuột phải vào con tắc kè →
+"Thoát" (pet đang lang thang nên bấm phải hơi khó).
+**20:52–21:00 — "Sao tui bấm nó cứ bị đơ đơ ấy" + "Tải nhanh lên".**
+Nguyên nhân (đã đo): trang chạy cùng lúc 2 vòng render WebGL 60fps
+(`robot3d.js`, `chameleon3d.js`) kể cả khi khung đang ẩn; tải ngay khi
+mở trang Three.js 1,2MB + MediaPipe 137KB + WASM; face-api và age
+inference thay phiên nhau mỗi ~1,25s chặn main thread; server không
+cache/nén nên mỗi lần mở tải lại 7,2MB weights + 1,1MB GLB. Sửa ở
+**v1.3.6**: (1) 2 vòng render 3D chỉ chạy khi khung đang hiển thị (ẩn
+thì kiểm tra lại mỗi 500ms); (2) Three.js/GLTFLoader và MediaPipe tải
+lười bằng import động — chỉ tải khi nhân vật 3D đang hiện / khi bấm Bật
+camera (chameleon 3D có MutationObserver tự khởi động khi đổi nhân vật);
+(3) server thêm `Cache-Control: public, max-age=86400` cho file tĩnh
+(`/models/`, `/js/`, `*.glb`, `*.png`, `*.css`) và gzip cho `.js`/`.css`/
+`.json` (không cache API, không cache 404). Kiểm chứng tại Muse: `node
+--check` qua cả 3 file JS, server thật trả gzip 9217→3432 byte và giải
+nén đúng, GLB có Cache-Control, 404/API không bị cache. Chưa kiểm chứng
+trong trình duyệt thật trên Windows (3D vẫn hiện, camera vẫn bật) —
+Richard mở bản mới xác nhận giúp.
 
 ## Còn dở / chưa kiểm chứng trên máy thật
 

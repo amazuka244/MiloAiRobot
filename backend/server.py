@@ -26,7 +26,9 @@ and never embedded in frontend code.
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import asyncio
+import gzip
 import hashlib
+import io
 import json
 import math
 import os
@@ -37,7 +39,7 @@ import uuid
 import urllib.error
 import webbrowser
 from datetime import datetime
-from urllib.parse import unquote
+from urllib.parse import unquote, urlparse
 
 import sys
 
@@ -626,6 +628,52 @@ class MiloHandler(SimpleHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         print("[MILO] " + (fmt % args))
+
+    def send_response(self, code, message=None):
+        # Remember the status so end_headers can cache only 200s
+        # (this Python version does not store it anywhere itself).
+        self._milo_status = code
+        super().send_response(code, message)
+
+    def end_headers(self):
+        # Long cache for static assets only (API responses are never
+        # cached): repeat visits skip re-downloading the 3D model, face
+        # models, scripts and styles. Only 200 GETs are cached, so a
+        # 404 is never cached.
+        if self.command == "GET" and getattr(self, "_milo_status", 200) == 200:
+            p = urlparse(self.path).path
+            if not p.startswith("/api/") and (
+                    p.startswith("/models/") or p.startswith("/js/")
+                    or p.endswith((".glb", ".png", ".css"))):
+                self.send_header("Cache-Control", "public, max-age=86400")
+        super().end_headers()
+
+    def send_head(self):
+        # Gzip text assets when the client accepts it, so the first load
+        # is smaller. Only plain 200 GETs are handled here; Range and
+        # If-Modified-Since requests fall through to the base class so
+        # 206/304 keep working.
+        if (self.command == "GET"
+                and "gzip" in (self.headers.get("Accept-Encoding") or "")
+                and "Range" not in self.headers
+                and "If-Modified-Since" not in self.headers):
+            p = urlparse(self.path).path
+            if p.endswith((".js", ".css", ".json")):
+                fpath = self.translate_path(self.path)
+                if os.path.isfile(fpath):
+                    with open(fpath, "rb") as f:
+                        raw = f.read()
+                    data = gzip.compress(raw, compresslevel=6)
+                    self.send_response(200)
+                    self.send_header("Content-Type", self.guess_type(fpath))
+                    self.send_header("Content-Encoding", "gzip")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header(
+                        "Last-Modified",
+                        self.date_time_string(os.path.getmtime(fpath)))
+                    self.end_headers()
+                    return io.BytesIO(data)
+        return super().send_head()
 
     def _send_json(self, obj, status=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")

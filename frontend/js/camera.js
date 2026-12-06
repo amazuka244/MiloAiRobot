@@ -1,9 +1,21 @@
-import { FaceDetector, PoseLandmarker, ObjectDetector, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 import { CAMERA_CONFIG } from './camera-config.js';
 import { MiloInteraction } from './interaction.js';
 import { BrowserPtzAdapter } from './ptz-adapter.js';
 import { MiloContextAnalyzer, analyzeFrame } from './context.js';
 import { analyzePose, analyzeObjects, BodyTracker } from './body.js';
+
+// MediaPipe tasks-vision is heavy (library + model downloads): load it
+// lazily, only when the parent actually turns the camera on - not on
+// every page load.
+let FaceDetector, PoseLandmarker, ObjectDetector, FilesetResolver;
+let visionLibPromise = null;
+function loadVisionLib() {
+  if (!visionLibPromise) {
+    visionLibPromise = import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14')
+      .then((m) => { ({ FaceDetector, PoseLandmarker, ObjectDetector, FilesetResolver } = m); });
+  }
+  return visionLibPromise;
+}
 
 (() => {
   const $ = id => document.getElementById(id);
@@ -153,6 +165,7 @@ import { analyzePose, analyzeObjects, BodyTracker } from './body.js';
   }
 
   async function loadDetector() {
+    await loadVisionLib();
     const vision = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
     const detector = await FaceDetector.createFromOptions(vision, {
       baseOptions: { modelAssetPath: CAMERA_CONFIG.modelUrl, delegate: 'CPU' },

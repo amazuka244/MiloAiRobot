@@ -5,7 +5,17 @@
 // when happy, and the antenna LED shows the state. The same yaw/pitch
 // angles shown here are what the future servo bridge will send to the
 // real neck servos - see window.MiloServo.
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+// Three.js (~865KB) is loaded lazily, only when this module starts -
+// not as a static import that blocks the whole page's module graph.
+let THREE = null;
+let threePromise = null;
+function loadThree() {
+  if (!threePromise) {
+    threePromise = import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js')
+      .then((m) => { THREE = m; });
+  }
+  return threePromise;
+}
 
 const container = document.getElementById('robot3d');
 const readout = document.getElementById('servoReadout');
@@ -27,10 +37,13 @@ setInterval(() => {
 }, 250);
 window.MiloServo = { yawDeg: 0, pitchDeg: 0, state: 'idle' };
 
-try { init(); } catch (e) {
+function showFallback(e) {
   if (container) container.innerHTML = '<p class="tiny-note">Máy này không mở được 3D (WebGL). Avatar 2D vẫn hoạt động bình thường.</p>';
   console.warn('[MILO 3D] WebGL unavailable:', e);
 }
+loadThree().then(() => {
+  try { init(); } catch (e) { showFallback(e); }
+}).catch(showFallback);
 
 function init() {
   const W = () => container.clientWidth || 640;
@@ -174,7 +187,17 @@ function init() {
   }
 
   let yaw = 0, pitch = 0, lastFaceDraw = 0, lastReadout = 0;
+  // When the 3D frame is not on screen (scrolled out of view, or the
+  // tab is in the background), stop the 60fps WebGL loop and poll
+  // slowly instead - it resumes by itself when the frame shows again.
+  function frameVisible() {
+    if (document.hidden || !container.clientWidth) return false;
+    const r = container.getBoundingClientRect();
+    return r.bottom > 0 && r.top < window.innerHeight;
+  }
   function animate(now) {
+    now = now || performance.now();
+    if (!frameVisible()) { setTimeout(() => animate(performance.now()), 500); return; }
     requestAnimationFrame(animate);
     const t = now / 1000;
     // Blink timing

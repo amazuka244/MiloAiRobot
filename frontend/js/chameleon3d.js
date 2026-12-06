@@ -11,8 +11,20 @@
 // happy, droops when sad. Drag on the stage to spin it around.
 // If the GLB is missing (e.g. a GitHub checkout without the binary),
 // the page falls back to the 2D chameleon image automatically.
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+// Three.js + GLTFLoader (~865KB + the 1.1MB model) load lazily, only
+// when the 3D chameleon is actually the active character - not as
+// static imports on every page load.
+let THREE = null, GLTFLoader = null;
+let threePromise = null;
+function loadThree() {
+  if (!threePromise) {
+    threePromise = Promise.all([
+      import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js'),
+      import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),
+    ]).then(([threeMod, loaderMod]) => { THREE = threeMod; GLTFLoader = loaderMod.GLTFLoader; });
+  }
+  return threePromise;
+}
 
 const container = document.getElementById('chameleon3d');
 const stage = document.getElementById('avatarStage');
@@ -27,10 +39,25 @@ setInterval(() => {
   if (a && a.dataset.state && a.dataset.state !== state) state = a.dataset.state;
 }, 250);
 
-try { init(); } catch (e) {
+function showFallback(e) {
   console.warn('[MILO 3D Chameleon] WebGL unavailable, falling back to 2D image:', e);
   if (stage) stage.classList.add('character-chameleon');
 }
+// Start only when the 3D chameleon is the active character (the
+// default), and start later if the parent switches to it - so the
+// 865KB library and the 1.1MB model never download while another
+// character is showing.
+let started = false;
+function maybeStart() {
+  if (started) return;
+  if (!stage || !stage.classList.contains('character-3d')) return;
+  started = true;
+  loadThree().then(() => {
+    try { init(); } catch (e) { showFallback(e); }
+  }).catch(showFallback);
+}
+if (stage) new MutationObserver(maybeStart).observe(stage, { attributes: true, attributeFilter: ['class'] });
+maybeStart();
 
 function init() {
   const W = () => container.clientWidth || 640;
@@ -83,7 +110,18 @@ function init() {
     if (stage) { stage.classList.remove('character-3d'); stage.classList.add('character-chameleon'); }
   });
 
+  // When the 3D frame is hidden (another character is showing, or the
+  // panel is scrolled out of view), stop the 60fps WebGL loop and poll
+  // slowly instead - it resumes by itself when the frame shows again.
+  function frameVisible() {
+    if (document.hidden || !container.clientWidth) return false;
+    if (stage && !stage.classList.contains('character-3d')) return false;
+    const r = container.getBoundingClientRect();
+    return r.bottom > 0 && r.top < window.innerHeight;
+  }
   function animate(now) {
+    now = now || performance.now();
+    if (!frameVisible()) { setTimeout(() => animate(performance.now()), 500); return; }
     requestAnimationFrame(animate);
     const t = now / 1000;
     // Turn toward the child; idle scanning when nobody is there.
