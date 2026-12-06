@@ -826,15 +826,30 @@ def main():
         raise SystemExit("Khong tim thay thu muc frontend.")
     server = ThreadingHTTPServer((HOST, PORT), MiloHandler)
     url = f"http://{HOST}:{PORT}"
-    print("=" * 52)
-    print("MILO V1 - G0/G1/G1.5 + G2 MIC + G3 AI")
-    print(f"Mo trinh duyet: {url}")
+    # flush=True everywhere here: when stdout is redirected to a file or
+    # a log, Python block-buffers prints and the boot lines (especially
+    # the GIONG voice line) would sit invisible in the buffer.
+    print("=" * 52, flush=True)
+    print("MILO V1 - G0/G1/G1.5 + G2 MIC + G3 AI", flush=True)
+    print(f"Mo trinh duyet: {url}", flush=True)
     print("AI provider:", _provider(),
           f"(model: {META_MODEL})" if _provider() == "meta" else
           f"(model: {CHAT_MODEL})" if _provider() == "openai" else
-          "- offline fallback brain (no API key set)")
-    print("Nhan Ctrl+C de dung MILO.")
-    print("=" * 52)
+          "- offline fallback brain (no API key set)", flush=True)
+    # Voice line: say plainly in this console window which voice is
+    # really active, so a silent robot-voice fallback can never pass
+    # unnoticed again. (Dec 2026: the voice "fix" sat unused for days
+    # because nothing anywhere said the neural engine was off.)
+    _tts = _tts_status()
+    if _tts["engine"] == "browser-fallback":
+        print("GIONG: ROBOT TRINH DUYET - edge-tts chua cai!", flush=True)
+        print("  -> Tat cua so nay, mo lai run.bat (tu cai edge-tts),",
+              flush=True)
+        print("     hoac chay: pip install -r requirements.txt", flush=True)
+    else:
+        print(f"GIONG: {_tts['label']} (vi: {_tts['voice_vi']})", flush=True)
+    print("Nhan Ctrl+C de dung MILO.", flush=True)
+    print("=" * 52, flush=True)
     threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()

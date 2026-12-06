@@ -1,0 +1,182 @@
+# Lịch sử xây dựng MILO — AI Friend Robot cho 2 bé
+
+Bản ghi theo thời gian: đã làm gì, quyết định nào đã chốt, cái gì còn dở.
+Repo: https://github.com/amazuka244/MiloAiRobot (public, owner `amazuka244`).
+Thư mục làm việc: `~/workspace/milo_robot/MILO_AI_ROBOT/`.
+
+## 04/12/2026 — Khởi đầu + G0/G1 + G2/G3
+
+**21:13 — Đọc dự án gốc.** Richard gửi link chia sẻ ChatGPT "Xây dựng robot
+dạy tiếng Anh" (4 lượt). Thiết kế gốc: MILO – My Intelligent Learning
+Buddy, robot bạn AI dạy tiếng Anh cho 2 bé, hybrid (phần mềm trước, robot
+thật sau), ngân sách phần cứng 3–5 triệu, chạy Windows 10/11, màn hình PC,
+micro headset, webcam.
+
+**21:20 — File V1 G0/G1 Camera Vision.** Richard gửi trực tiếp file ZIP
+(28KB, 19 file): giao diện + Camera Vision thật (MediaPipe Face Detector
+chạy trong trình duyệt, đếm 1–2 mặt, không lưu ảnh; chống spam chào:
+xác nhận 3 frame, ổn định 1,4s mới chào, vắng 8s kết thúc lượt, cooldown
+5 phút; chế độ mixed, ưu tiên khung giờ 19:00–19:30).
+
+**21:27 — Quyết định cốt lõi 1 (thay thiết kế gốc).** Giao tiếp TỰ NHIÊN
+NHƯ NGƯỜI THẬT, KHÔNG giáo án, KHÔNG tài liệu dạy học, không bài tập.
+Sửa sai chỉ bằng cách nhắc lại câu đúng tự nhiên trong hội thoại.
+
+**21:33 — Quyết định cốt lõi 2.** KHÔNG chỉ tiếng Anh: bé hỏi bất cứ điều
+gì cũng được (chuyện hằng ngày, cảm xúc, động vật, vũ trụ...), MILO trả
+lời như người bạn hiểu biết bằng ngôn ngữ bé đang dùng.
+
+**Tối 04/12 — G2 Micro + G3 AI.** Richard chốt "Làm tiếp G2 + G3 ở đây
+luôn". Xong trong đêm: micro (getUserMedia, thước đo âm lượng,
+SpeechRecognition vi-VN/en-US, barge-in — trẻ nói chen thì MILO dừng
+đọc ngay), server Python stdlib (`/api/status`, `/api/chat`,
+`/api/realtime/session`), não dự phòng offline `milo_brain.py` khi chưa
+có key. Đẩy lên GitHub lần đầu (`1044d91`, 25 file). Lưu ý: link share
+ChatGPT là ảnh chụp, không tự cập nhật — muốn đọc thêm phải tạo link mới.
+
+**22:38 — Giọng nói lần 1.** Giọng neural server (Edge Hoài My / OpenAI
+nova) thay cho giọng rô-bốt của trình duyệt. Richard: "Ok dùng tạm đi".
+
+## 04/12/2026 (đêm) — Mở rộng: chào theo giờ, nhõng nhẽo, Context Vision, não tự học, avatar 3D, đa nhà cung cấp, giao diện mới, đóng gói EXE
+
+- **Chào theo ngữ cảnh giờ giấc** (vắng >2h chiều = "đi học về") +
+  **cơ chế hỏi lại "nhõng nhẽo"** tối đa 2 lần (12s nhẹ nhàng → 15s dỗi
+  mặt "sad"), hủy khi bé đáp hoặc bỏ đi.
+- **Context Vision:** phân tích mặt liên tục (cử động nhiều / ngồi yên
+  lâu / nhìn chỗ khác / gần / xa / 2 bé) → hỏi theo tình huống thật,
+  cooldown 2,5 phút/câu, 5 phút/ngữ cảnh.
+- **Toàn thân + xung quanh:** Pose Landmarker + Object Detector
+  EfficientDet (sách/bóng/cốc/gấu bông/ba lô/chó/mèo...) chạy trong trình
+  duyệt, lỗi thì vision mặt vẫn chạy.
+- **Não tự học `backend/milo_memory.py`:** SQLite `data/milo_brain.db`
+  (1 file duy nhất, đổi chỗ bằng `MILO_DATA_DIR`) — tự rút tên/tuổi/
+  thích/ghét/thú cưng từ lời bé, xây hồ sơ tính cách, bơm vào System
+  Prompt mọi lượt chat. Phụ huynh xem panel "Não của MILO" + xóa bằng
+  `DELETE /api/memory/<child>`. Chỉ lưu chữ, không lưu âm thanh.
+- **Avatar robot 3D** (`robot3d.js`, Three.js): đầu quay theo mặt bé
+  (±31°), chớp mắt, miệng cử động khi nói, vẫy tay khi vui, cụp đầu khi
+  dỗi, LED ăng-ten đổi màu, `window.MiloServo` để sau này nối servo thật.
+- **Cài đặt API 5 nhà cung cấp** ngay trên giao diện: Meta Muse
+  (`MODEL_API_KEY`), OpenAI (`OPENAI_API_KEY`), Gemini, Claude, endpoint
+  tùy chỉnh. Key chỉ lưu server-side (`.env`), giao diện chỉ thấy 4 ký
+  tự cuối. Tự động dò theo thứ tự meta > openai > gemini > anthropic >
+  custom > offline.
+- **Giao diện mới:** Be Vietnam Pro, topbar kính, bầu trời mây trôi,
+  nút gradient, khung "hardware lab" tối cho robot 3D.
+- **Đóng gói EXE:** `MILO.py`, `MILO.spec` (PyInstaller), `build_exe.bat`.
+  Máy Linux không build được exe Windows thật — Richard chạy
+  `build_exe.bat` trên máy nhà. Đã kiểm chứng bằng bản build Linux tương
+  đương.
+
+## 05/12/2026 — Nhật ký, OCR, nhận diện khuôn mặt, desktop pet, tắc kè, khách quen, 3D
+
+**18:59 — Nhật ký + OCR** (`bcdf165`): nhật ký mỗi ngày theo từng bé
+(Nghe / MILO nói / Học được / Nhìn thấy / Đọc chữ) + OCR đọc chữ trước
+camera (Tesseract.js vie+eng) rồi đọc to bằng giọng neural. Sự cố đẩy
+GitHub: file model khuôn mặt nhị phân (7,2MB) làm hỏng cơ chế snapshot
+chỉ-chữ — đã gỡ khỏi git, `faceid.js` tự fallback sang CDN.
+
+**20:18 — Đồng bộ file não lên Drive** (v1.8): Richard chọn "Đồng bộ lên
+Drive ngay".
+
+**20:58 — Desktop Pet + nhân vật tắc kè** (`ce78cf7`, 49 file): Richard
+muốn trợ lý đứng góc màn hình hoặc tự đi lang thang ngoài trình duyệt →
+`desktop/milo_desktop.py` (tkinter, chỉ Python chuẩn): luôn nổi, tự đi
+lang thang, kéo thả được, bấm vào trò chuyện bằng đúng não MILO + giọng
+neural, chuột phải mở giao diện đầy đủ / bật-tắt lang thang / thoát.
+Cùng lúc Richard gửi ảnh tắc kè thám hiểm → tách nền trắng thành PNG
+trong suốt, làm nhân vật mặc định trên web + desktop pet (nút 🦎/👦 đổi
+về avatar CSS cũ).
+
+**21:01 — Biểu cảm** (`4d4b4d0`): avatar CSS chớp mắt + vẫy tay khi vui;
+ảnh tắc kè phản ứng theo trạng thái (nói = nhịp + sáng xanh, vui = nảy
++ sáng hồng, dỗi = xám + cụp, nghĩ = nghiêng, nghe = sáng); desktop pet
+thêm nhịp nói, nhảy khi vui, cụp khi dỗi + dòng tâm trạng.
+
+**21:04–21:17 — 3D tắc kè lần 1: dựng bằng khối → bị chê.** Richard:
+"Cho thành 3D đi". Mô hình Three.js dựng bằng khối (thân cầu, kính,
+ba lô, đuôi xoắn) → Richard chê "xấu hoắc ko ngửi được" → gỡ khỏi repo,
+nhân vật chính về lại ảnh thật với hiệu ứng nghiêng 2.5D theo bé/chuột.
+
+**21:15 — Khách quen, người hay đến nhà** (`d75a0f9`): mặt lạ trước
+camera đủ lâu (~15s) thì MILO tự lưu chỉ dãy 128 số đặc trưng vào
+`data/visitors.json` (không lưu ảnh), ban đầu là "Người không tên"; khi
+có ai gọi tên ("Chào cô Lan!", "Bác Hùng ơi!") thì MILO trích tên từ câu
+nói (test 20/20) và gắn vào đúng khuôn mặt; lần sau đến chào bằng tên.
+Panel "Người hay đến nhà" có nút Đặt tên / Xóa.
+
+**21:34 — 3D tắc kè lần 2: quét ảnh thật** (`85a700b`): Richard "Quét
+ảnh ra 3D đi". Đường đi thành công: Stable Fast 3D qua trình duyệt
+(không cần đăng nhập) → `milo-chameleon.glb` (1,1MB, 1 mesh, vân da
+thật). Các đường hỏng: Hunyuan3D-2 lỗi server (`texgen_worker is not
+defined`), Hunyuan3D-2.1 timeout, Stable Fast 3D qua API hết hạn mức
+ZeroGPU ẩn danh. Giới hạn: chỉ 1 ảnh đầu vào nên mặt trước giống nhất,
+sau/hông là AI đoán; không có rig nên biểu cảm bằng chuyển động toàn thân.
+
+**21:39–22:05 — Mã Blender + kiểm chứng bản quét.** Richard gửi mã
+Blender `tao_tac_ke_3d_blender.py` → cài Blender 4.0.2 trên máy Muse,
+chạy OK, dựng `.blend` (4,8MB) + `.fbx` (3,3MB), render EEVEE ra ảnh.
+Kết quả kiểu đồ chơi vinyl dễ thương nhưng Richard chê "Bó tay xấu
+hoắc" (kính đội cao như 2 cái vòng, ba lô bị che, tay ngắn) → không dùng.
+Trang thử "Không gian chưa xem dc": nguyên nhân là mã khởi động bỏ cuộc
+sau 12s chờ thư viện 3D tải về — đã sửa (chờ đến khi tải xong, hiện ảnh
++ % tiến độ, GLB đứt tự thử lại 3 lần). Render thẳng bản quét GLB bằng
+Blender: mặt trước nhận ra ngay là tắc kè đó, nhưng góc 3/4 méo rõ (mõm
+nhô nhọn như mỏ chim, mắt lệch) vì chỉ quét từ 1 ảnh.
+
+**22:40–22:54 — Quét lại đa góc (thất bại vì máy chủ miễn phí).**
+Richard gửi bảng nhân vật (4 góc + 4 biểu cảm + wireframe T-pose) →
+cắt 4 góc thành `multiview/{front,threequarter,side,back}.png`.
+(1) Hunyuan3D-2.1: không có chế độ đa góc, tạo 2 lần đều lỗi "Error".
+(2) Hunyuan3D-2mv (đúng chế độ đa góc): tạo mesh thành công từ đủ 4 ảnh,
+nhưng bước Export → Transform lỗi 2 lần, không ra file; không gian này
+còn tắt tạo texture nên mesh chỉ xám trơn. Nguyên nhân chung: GPU miễn
+phí ZeroGPU của Hugging Face chập chờn. Richard chọn tự mở web xuất file
+— đã gửi link + 4 ảnh cắt sẵn + hướng dẫn.
+
+## 06/12/2026 — File GLB thủ công + giọng nói sửa thật
+
+**07:47 — File GLB do Richard gửi** (`chameleon_explorer.glb`, 1,5MB):
+không phải bản quét mà là mô hình dựng thủ công có màu sẵn, generator
+`claude-procedural`, 60 mesh đặt tên riêng, 11 vật liệu màu, không
+texture. Máy chủ qua đêm reset nên Blender cài bằng apt đã mất — cài lại
+4.0.2 rồi render 4 góc: mạch lạc cả 4 phía, dễ thương kiểu đồ chơi
+(mắt to có điểm sáng, bụng trắng, thắt lưng có túi + la bàn, tay 3 ngón,
+đuôi xoắn), nhưng kính lơ lửng như vòng hào quang, mặt trơn không có mõm
+rõ, ba lô hộp trơn màu kem nhạt. Đây là bản 3D tốt nhất từ trước đến nay
+nhưng vẫn chưa đạt chất ảnh gốc — đang chờ Richard quyết có thay vào
+MILO + trang thử hay sửa tiếp (kính, mõm).
+
+**15:55–16:07 — Giọng nói, sửa thật** (`923533b`): Richard hỏi "Giọng
+nói sao chưa sửa". Nguyên nhân thật: bản sửa giọng ngày 04/12 chỉ nằm
+trong code, chưa bao giờ bật trên máy nhà — `run.bat` cũ không cài
+`edge-tts`, tài liệu ghi "Không cần pip install", và khi thiếu thư viện
+giao diện lặng lẽ dùng lại giọng rô-bốt. Đã sửa: `run.bat` tự cài
+`edge-tts` một lần duy nhất; server thêm `_tts_status()` + trường `tts`
+trong `GET /api/status`; giao diện thêm dòng "Giọng MILO" (Neural: Hoài
+My / Giọng trình duyệt (rô-bốt) đỏ). Kiểm chứng tại Muse: `/api/status`
+trả đúng `engine=edge`; nhưng `/api/tts` vẫn 503 vì mạng máy Muse chặn
+máy chủ giọng Microsoft — không làm được file giọng mẫu tại Muse, trên
+máy nhà mạng thường sẽ đọc được.
+
+**16:14 — Vẫn giọng cũ + 2 file này.** Richard báo giọng vẫn thế. Nghi
+ngờ lớn nhất: server cũ vẫn đang chạy trên cổng 8765 nên bản mới chưa
+được nạp, hoặc `edge-tts` cài lỗi mà không ai biết. Đã thêm dòng `GIONG:`
+in ngay trong cửa sổ đen khi khởi động server (Neural / ROBOT TRÌNH
+DUYỆT + hướng dẫn sửa), và làm 2 file: `checklist.md` (gốc repo —
+nghiệm thu Windows đầy đủ, giọng nói kiểm tra kỹ nhất, có 2 dòng bằng
+chứng cần báo lại) và `docs/HISTORY.md` (file này).
+
+## Còn dở / chưa kiểm chứng trên máy thật
+
+- Giọng neural trên máy nhà (xem `checklist.md` mục 1).
+- Toàn bộ tính năng trên Windows thật của Richard: webcam, micro/STT,
+  TTS, đăng ký/nhận diện mặt, khách quen, desktop pet, build EXE.
+- API key thật (Meta/OpenAI/Gemini/...) chưa có → chưa thử hội thoại AI
+  thật, chỉ mới não dự phòng offline.
+- Webcam hãng/model chưa biết → adapter xoay (pan/tilt) chưa viết được.
+- Tên/tuổi thật của 2 bé chưa có → hồ sơ Bé 1/Bé 2 vẫn chung chung.
+- Giai đoạn sau chưa làm: G6 học thích ứng sâu, G7 kể chuyện sâu, G8
+  lịch/lặp tự động, G9 kiểm thử đầy đủ, V2 robot vật lý.
+- Repo đang PUBLIC — dữ liệu thật của trẻ tuyệt đối chỉ giữ local,
+  không đẩy lên GitHub.
