@@ -26,6 +26,7 @@ and never embedded in frontend code.
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import asyncio
+import base64
 import gzip
 import hashlib
 import io
@@ -34,6 +35,7 @@ import math
 import os
 import subprocess
 import threading
+import time
 import urllib.request
 import uuid
 import urllib.error
@@ -534,6 +536,61 @@ def _valid_descriptor(desc):
                     and math.isfinite(x) for x in desc))
 
 
+# ---------------------------------------------------------------------------
+# Recognition history (OCR reads + camera "seen" events).
+#
+# When MILO recognises text in a photo the child holds up (book, word
+# card, homework), the snapshot is saved next to the brain in
+# data/recognitions/ and the text + image are listed in the "Lịch sử
+# nhận diện" panel, so parents can open the history and look back at
+# what MILO saw. Images NEVER leave this machine (data/ is gitignored,
+# never pushed, never uploaded) and are only made when OCR runs — face
+# vision still stores no photos at all.
+# ---------------------------------------------------------------------------
+def _recognitions_dir():
+    if os.environ.get("MILO_DATA_DIR"):
+        base = Path(os.environ["MILO_DATA_DIR"])
+    elif FROZEN:
+        base = APP_ROOT / "MILO_Data"
+    else:
+        base = PROJECT_ROOT / "data"
+    d = base / "recognitions"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _save_recognition_image(data_url):
+    """Decode a data:image/jpeg|png URL into data/recognitions/.
+    Returns the saved filename, or None when the input is unusable.
+    Max ~1.5MB of base64 (~1.1MB of image) to keep the disk sane."""
+    if not isinstance(data_url, str) or len(data_url) > 1_500_000:
+        return None
+    for ext, prefix in (("jpg", "data:image/jpeg;base64,"),
+                        ("png", "data:image/png;base64,")):
+        if data_url.startswith(prefix):
+            try:
+                raw = base64.b64decode(data_url[len(prefix):], validate=True)
+            except Exception:
+                return None
+            name = f"{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}.{ext}"
+            try:
+                (_recognitions_dir() / name).write_bytes(raw)
+            except Exception:
+                return None
+            return name
+    return None
+
+
+def _valid_recognition_name(name):
+    # <millis>_<8 hex>.<jpg|png> and nothing else — no directories.
+    stem, dot, ext = name.rpartition(".")
+    if dot != "." or ext not in ("jpg", "png"):
+        return False
+    parts = stem.split("_")
+    return len(parts) == 2 and parts[0].isdigit() and len(parts[1]) == 8 \
+        and all(c in "0123456789abcdef" for c in parts[1])
+
+
 def _load_faces():
     try:
         data = json.loads(_faces_path().read_text(encoding="utf-8"))
@@ -724,6 +781,35 @@ class MiloHandler(SimpleHTTPRequestHandler):
                 return self._send_json({"ok": True, "profile": milo_memory.profile(child)})
             except Exception as e:
                 return self._send_json({"ok": False, "error": str(e)}, status=500)
+        if self.path.startswith("/api/recognition-image/"):
+            name = unquote(self.path.rsplit("/", 1)[-1])
+            if not _valid_recognition_name(name):
+                return self._send_json({"ok": False, "error": "Bad image name"}, status=400)
+            f = _recognitions_dir() / name
+            if not f.is_file():
+                return self._send_json({"ok": False, "error": "Not found"}, status=404)
+            try:
+                data = f.read_bytes()
+            except Exception as e:
+                return self._send_json({"ok": False, "error": str(e)}, status=500)
+            self.send_response(200)
+            self.send_header("Content-Type",
+                             "image/jpeg" if name.endswith(".jpg") else "image/png")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if self.path.startswith("/api/recognitions/"):
+            from urllib.parse import urlparse, parse_qs
+            parts = self.path.split("/")
+            child = parts[3] if len(parts) > 3 else ""
+            if child not in ("child1", "child2"):
+                return self._send_json({"ok": False, "error": "Unknown child"}, status=404)
+            q = parse_qs(urlparse(self.path).query)
+            date = (q.get("date") or [None])[0]
+            return self._send_json({"ok": True,
+                                    "entries": milo_memory.get_recognitions(child, date)})
         if self.path.startswith("/api/diary/"):
             from urllib.parse import urlparse, parse_qs
             parts = self.path.split("/")
@@ -863,13 +949,35 @@ class MiloHandler(SimpleHTTPRequestHandler):
                 faces.append(entry)
                 _save_faces(faces)
             return self._send_json({"ok": True, "face": entry})
+        if self.path == "/api/recognitions":
+            payload = self._read_json()
+            child = payload.get("child", "child1")
+            if child not in ("child1", "child2"):
+                return self._send_json({"ok": False, "error": "Unknown child"}, status=400)
+            kind = payload.get("kind", "read")
+            if kind not in ("read", "seen"):
+                return self._send_json({"ok": False, "error": "Unknown kind"}, status=400)
+            text = str(payload.get("text", "")).strip()
+            if not text:
+                return self._send_json({"ok": False, "error": "Empty text"}, status=400)
+            image = _save_recognition_image(payload.get("image"))
+            rid = milo_memory.save_recognition(child, kind, text, image)
+            milo_memory.log_daily(child, kind, text)
+            return self._send_json({"ok": True, "id": rid,
+                                    "image": (f"/api/recognition-image/{image}"
+                                              if image else None)})
         if self.path == "/api/diary":
             payload = self._read_json()
             child = payload.get("child", "child1")
             if child not in ("child1", "child2"):
                 return self._send_json({"ok": False, "error": "Unknown child"}, status=400)
-            milo_memory.log_daily(child, payload.get("kind", "seen"),
-                                  payload.get("text", ""))
+            kind = payload.get("kind", "seen")
+            text = payload.get("text", "")
+            milo_memory.log_daily(child, kind, text)
+            # Camera "seen" events are also recognition history (text only,
+            # no snapshot — they fire too often to photograph each one).
+            if kind == "seen" and str(text).strip():
+                milo_memory.save_recognition(child, "seen", str(text).strip())
             return self._send_json({"ok": True})
         if self.path == "/api/settings":
             payload = self._read_json()

@@ -290,6 +290,9 @@ button:active{transform:translateY(0)}
 .diary-time{flex:none;font-size:9.5px;color:#96a2b5}
 .diary-empty{color:var(--muted)}
 .diary-nav{margin:6px 0 4px}
+.recog-list li{align-items:center}
+.recog-thumb{flex:none;width:64px;height:64px;object-fit:cover;border-radius:9px;border:1px solid #e9eff7;display:block}
+.recog-panel .panel-icon{background:linear-gradient(135deg,#eef6ff,#dbeafe);color:#3a68c9;box-shadow:inset 0 0 0 1px #cfe3ff}
 .diary-panel .panel-icon{background:linear-gradient(135deg,#fff7e8,#ffedd6);color:#d98a1f;box-shadow:inset 0 0 0 1px #ffe3b3}
 .ocr-controls{margin-top:12px;display:grid;gap:6px}
 .ocr-controls .primary-button{justify-self:start}

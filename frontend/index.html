@@ -209,6 +209,18 @@
           <ul id="diaryList" class="diary-list"></ul>
         </section>
 
+        <section class="panel recog-panel">
+          <div class="panel-title"><div><span class="eyebrow">LỊCH SỬ NHẬN DIỆN</span><h2>Ảnh MILO đã nhận diện</h2></div><span class="panel-icon">◉</span></div>
+          <p class="muted">Mỗi lần MILO đọc được chữ trong ảnh (sách, thẻ chữ, bài tập) thì ảnh + chữ đều lưu lại ngay trên máy này để phụ huynh mở ra xem lại. Ảnh không gửi đi đâu, không lên mạng.</p>
+          <p id="recogSummary" class="tiny-note">Đang đọc lịch sử…</p>
+          <div class="diary-nav camera-actions">
+            <button id="recogPrevBtn" class="secondary-button">← Hôm qua</button>
+            <button id="recogTodayBtn" class="secondary-button">Hôm nay</button>
+            <button id="recogNextBtn" class="secondary-button">Ngày sau →</button>
+          </div>
+          <ul id="recogList" class="diary-list recog-list"></ul>
+        </section>
+
         <section class="panel quick-panel">
           <div class="panel-title"><div><span class="eyebrow">QUICK TEST</span><h2>Thử nói chuyện</h2></div><span class="panel-icon">✎</span></div>
           <label class="input-label" for="testInput">Nhập câu để kiểm tra giao diện (gửi qua AI ở G3)</label>
@@ -235,6 +247,7 @@
   <script type="module" src="js/chameleon3d.js"></script>
   <script type="module" src="js/settings.js"></script>
   <script type="module" src="js/diary.js"></script>
+  <script type="module" src="js/recognitions.js"></script>
   <script type="module" src="js/ocr.js"></script>
 </body>
 </html>

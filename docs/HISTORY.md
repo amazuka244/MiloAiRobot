@@ -320,3 +320,16 @@ Kiểm chứng tại Muse: `import edge_tts` OK 7.4.2, server báo
 `edge_installed: True`, nhãn "Neural: Hoài My (Edge)" — cả khi có và
 không có PYTHONPATH. Ảnh chụp của Richard xác nhận máy nhà là Python
 3.14 + pip 26.3 nên wheel tải đúng bản cp314-win_amd64.
+**21:07 — "Nhận diện ảnh đc thì phải lưu vào và có chỗ mở ra xem lịch sử".**
+Đã làm mục **Lịch sử nhận diện** (panel mới "Ảnh MILO đã nhận diện"):
+mỗi lần MILO đọc được chữ trong ảnh (sách/thẻ chữ/bài tập) thì ảnh (thu
+nhỏ tối đa 800px, JPEG) + chữ đều lưu vào `data/recognitions/` trên máy
+nhà, xem lại theo ngày (Hôm qua / Hôm nay / Ngày sau), bấm ảnh để xem
+to. Sự kiện camera "Nhìn thấy" cũng vào lịch sử (chỉ chữ, không chụp
+ảnh vì nó xảy ra liên tục). API mới: `POST /api/recognitions`,
+`GET /api/recognitions/<child>?date=`, `GET /api/recognition-image/<tên>`
+(chặn đường dẫn lạ, chỉ nhận tên file đúng mẫu). Ảnh chỉ ở máy nhà,
+không gửi đi đâu, không lên GitHub (data/ đã gitignore); nhật ký ngày
+vẫn ghi đủ như cũ. Kiểm chứng thật: lưu → đọc lại → tải ảnh về đúng
+70 byte PNG, chặn `../` trả 400. Lỗi bắt được khi test: server thiếu
+`import time` (làm POST recognitions lỗi 500) — đã sửa.

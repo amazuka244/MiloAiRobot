@@ -91,6 +91,8 @@ lỗi gặp phải khi không đạt (chụp màn hình hoặc copy đúng dòng
       chữ rồi đọc to bằng giọng neural.
 - [ ] Chọn ảnh có chữ từ máy → đọc được như trên.
 - [ ] Chữ đã đọc được lưu vào nhật ký dạng "Đọc chữ".
+- [ ] Panel "Ảnh MILO đã nhận diện": ảnh + chữ đã đọc hiện theo ngày,
+      bấm ảnh xem to; sự kiện camera "Nhìn thấy" cũng có trong lịch sử.
 
 ## 8. Nhân vật tắc kè + 3D
 - [ ] Tắc kè là nhân vật mặc định; nút đổi sang "Bạn MILO" hoạt động.

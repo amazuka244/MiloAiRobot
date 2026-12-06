@@ -48,6 +48,38 @@ function canvasFromVideo() {
   return c;
 }
 
+async function snapshotDataUrl(source) {
+  // Shrink the recognised photo to max 800px wide as JPEG, so the
+  // recognition history stays small on disk. Returns a data URL or null.
+  try {
+    let img;
+    if (source instanceof HTMLCanvasElement) {
+      img = source;
+    } else {
+      const url = await new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(r.result);
+        r.onerror = reject;
+        r.readAsDataURL(source);
+      });
+      img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = url;
+      });
+    }
+    const scale = Math.min(1, 800 / img.width);
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.width * scale));
+    c.height = Math.max(1, Math.round(img.height * scale));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.8);
+  } catch (_) {
+    return null;
+  }
+}
+
 async function readImage(source, sourceName) {
   setStatus('MILO đang đọc chữ…');
   try {
@@ -57,10 +89,15 @@ async function readImage(source, sourceName) {
     if (!text) { setStatus('MILO không thấy chữ nào rõ. Đưa sách lại gần camera một chút nhé!'); return; }
     if (resultEl) resultEl.textContent = `MILO đọc được: “${text}”`;
     setStatus(`Đọc xong (${sourceName}). MILO sẽ đọc to cho bạn nghe!`);
-    // Save to the daily diary as something MILO read for the child.
-    fetch('/api/diary', {
+    // Save the photo + the text into the recognition history (and the
+    // daily diary too, server-side) so parents can open it later.
+    const image = await snapshotDataUrl(source);
+    fetch('/api/recognitions', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ child: window.MiloCurrentChild ? window.MiloCurrentChild() : 'child1', kind: 'read', text }),
+      body: JSON.stringify({ child: window.MiloCurrentChild ? window.MiloCurrentChild() : 'child1', kind: 'read', text, image }),
+    }).then(() => {
+      if (window.MiloRefreshRecognitions) window.MiloRefreshRecognitions();
+      if (window.MiloRefreshDiary) window.MiloRefreshDiary();
     }).catch(() => {});
     // Read it aloud with MILO's neural voice (or the browser fallback).
     try { await speakAloud(text); } catch (_) { /* reading failed, text still shown */ }

@@ -79,6 +79,9 @@ def _db(path=None):
     CREATE TABLE IF NOT EXISTS daily_log (
         id INTEGER PRIMARY KEY AUTOINCREMENT, child_id TEXT, date TEXT,
         kind TEXT, text TEXT, ts REAL);
+    CREATE TABLE IF NOT EXISTS recognitions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, child_id TEXT, date TEXT,
+        kind TEXT, text TEXT, image TEXT, ts REAL);
     """)
     return conn
 
@@ -250,6 +253,46 @@ def get_daily(child, date=None, path=None, limit=100):
             "ORDER BY ts LIMIT ?", (child, d, limit)).fetchall()
         return [{"kind": k, "label": DAILY_KINDS.get(k, k), "text": tx, "ts": ts}
                 for k, tx, ts in rows]
+    finally:
+        conn.close()
+
+
+def save_recognition(child, kind, text, image=None, path=None, date=None):
+    """Save one recognition event (kind 'read' = OCR text from a photo,
+    'seen' = something the camera saw). `image` is the local filename of
+    the saved snapshot (or None for text-only events). Returns the row id."""
+    import datetime as _dt
+    if kind not in ("read", "seen"):
+        return None
+    text = (text or "").strip()
+    if not text:
+        return None
+    conn = _db(path)
+    try:
+        d = date or _dt.datetime.now().strftime("%Y-%m-%d")
+        cur = conn.execute(
+            "INSERT INTO recognitions (child_id, date, kind, text, image, ts) "
+            "VALUES (?,?,?,?,?,?)", (child, d, kind, text[:500], image, time.time()))
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+def get_recognitions(child, date=None, path=None, limit=100):
+    """Recognition history of one child for one day, newest first."""
+    import datetime as _dt
+    d = date or _dt.datetime.now().strftime("%Y-%m-%d")
+    conn = _db(path)
+    try:
+        rows = conn.execute(
+            "SELECT kind, text, image, ts FROM recognitions "
+            "WHERE child_id=? AND date=? ORDER BY ts DESC LIMIT ?",
+            (child, d, limit)).fetchall()
+        return [{"kind": k, "label": DAILY_KINDS.get(k, k), "text": tx,
+                 "image": (f"/api/recognition-image/{img}" if img else None),
+                 "ts": ts}
+                for k, tx, img, ts in rows]
     finally:
         conn.close()
 
