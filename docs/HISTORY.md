@@ -307,3 +307,16 @@ Richard mở bản mới xác nhận giúp.
   lịch/lặp tự động, G9 kiểm thử đầy đủ, V2 robot vật lý.
 - Repo đang PUBLIC — dữ liệu thật của trẻ tuyệt đối chỉ giữ local,
   không đẩy lên GitHub.
+**21:04 — "Tải luôn file giọng vào dự án luôn đc ko".** Được: đã tải edge-tts
+7.4.2 + 12 thư viện phụ thuộc (aiohttp, yarl, multidict, frozenlist,
+propcache, certifi, attrs...) bản Windows Python 3.14 (13 wheel, 1,2MB)
+và giải nén vào `vendor/` (3,7MB) trong dự án. `backend/server.py` tự
+thêm `vendor/` vào đường tìm module khi khởi động; `run.bat` cũng thêm
+vào PYTHONPATH nên bước kiểm tra giọng thấy ngay, khỏi cần pip cài nữa
+(pip chỉ còn là dự phòng khi thiếu vendor). `vendor/` cho vào
+`.gitignore` (file .pyd nhị phân không đẩy được qua snapshot GitHub, như
+PNG/GLB) nên chỉ có trong ZIP, code tự rơi về pip khi thiếu vendor.
+Kiểm chứng tại Muse: `import edge_tts` OK 7.4.2, server báo
+`edge_installed: True`, nhãn "Neural: Hoài My (Edge)" — cả khi có và
+không có PYTHONPATH. Ảnh chụp của Richard xác nhận máy nhà là Python
+3.14 + pip 26.3 nên wheel tải đúng bản cp314-win_amd64.

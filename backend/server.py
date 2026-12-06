@@ -48,6 +48,16 @@ import milo_memory
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+# Vendor: edge-tts (the neural voice) + its dependencies live in vendor/
+# inside the project, so the voice works with NO pip install at all (pip
+# failed on some machines, e.g. fresh Python 3.14). The folder is added
+# to the module search path first; if it is missing (e.g. a GitHub
+# checkout, where binaries cannot be pushed), the code falls back to
+# whatever pip installed, exactly as before.
+_VENDOR = PROJECT_ROOT / "vendor"
+if _VENDOR.is_dir() and str(_VENDOR) not in sys.path:
+    sys.path.insert(0, str(_VENDOR))
+
 # Single source of truth for the app version (file VERSION at repo root).
 # Shown in: the server boot banner, /api/status, the web UI topbar, and
 # run.bat. Bump it on every release so Richard can tell at a glance

@@ -54,6 +54,13 @@ REM cai mot lan duy nhat (mien phi, khong can key); tu lan sau chay ngay.
 REM Sau khi cai, kiem tra lai ngay va bao ro [OK] hay [LOI] - neu pip
 REM that bai (mang, quyen, pip hong) thi phai thay chu [LOI] chu khong
 REM im lang chay tiep bang giong trinh duyet nhu truoc nua.
+REM Thu vien giong (edge-tts) nam san trong thu muc vendor cua du an -
+REM khong can pip cai nua. Them vendor vao PYTHONPATH de ca buoc kiem
+REM tra o day lan server deu tim thay no; neu vendor thieu thi van cai
+REM bang pip nhu cu.
+if exist vendor\edge_tts (
+  set "PYTHONPATH=%~dp0vendor;%PYTHONPATH%"
+)
 %PY% -c "import edge_tts" 2>nul
 if %errorlevel%==0 goto :have_voice
 echo Dang cai giong neural (edge-tts) - chi lan dau, cho pip chay xong...
