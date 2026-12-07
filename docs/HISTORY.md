@@ -401,3 +401,18 @@ ngày panel hỏi nhầm sang ngày hôm trước và hiện trống dù có d�
 nay cả hai panel đều dùng ngày giờ địa phương. Kiểm chứng tại Muse:
 cú pháp 3 file JS OK; test ngày 02:00 giờ VN cho ra ngày địa phương
 07/12 thay vì ngày UTC 06/12 như trước.
+**22:05 — "Lần đầu nhận nếu chưa có trong data thì lưu khách" + "Sau
+luu tên thì update".** Luồng khách đã có từ trước nhưng có 2 lỗ hổng:
+(1) Lần đầu thấy người lạ, MILO lưu họ làm khách ("Người không tên")
+một cách im lặng — không báo gì, không ghi lịch sử, nên nhìn vào
+không thấy đã lưu. Nay lưu xong báo rõ trong panel khách + ghi một
+dòng vào Lịch sử nhận diện ("MILO vừa lưu một người hay đến nhà (chưa
+biết tên)"); lưu lỗi cũng báo rõ lý do thay vì im lặng. (2) Đặt tên
+trong panel trước đây bấm là gửi đi mù — không kiểm tra kết quả, không
+ghi nhật ký/lịch sử. Nay kiểm tra kết quả thật: lưu được thì panel cập
+nhật tên ngay + ghi lịch sử + nhật ký; lưu lỗi thì báo rõ. Đặt tên bằng
+giọng nói (gọi tên trước camera) cũng ghi thêm vào lịch sử, không chỉ
+nhật ký. Kiểm chứng tại Muse: cú pháp JS OK; chạy server thật test
+luồng khách đầu-cuối: tạo khách mới -> đặt tên "Lan" -> danh sách hiện
+Lan -> sighting khớp đúng mặt (distance 0.0); lịch sử nhận diện ghi/đọc
+OK.

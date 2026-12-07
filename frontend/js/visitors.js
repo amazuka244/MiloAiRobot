@@ -144,6 +144,20 @@
     knownNames = names;
   }
 
+  function setStatus(msg) {
+    const el = $('visitorStatus');
+    if (el) el.textContent = msg || '';
+  }
+
+  function logRecognition(text) {
+    fetch('/api/recognitions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ child: currentChild(), kind: 'seen', text }) })
+      .then(() => {
+        if (window.MiloRefreshRecognitions) window.MiloRefreshRecognitions();
+        if (window.MiloRefreshDiary) window.MiloRefreshDiary();
+      }).catch(() => {});
+  }
+
   function resetVisit() {
     samples = [];
     sightingDone = false;
@@ -189,6 +203,10 @@
     }
     if (sightingDone && !currentVisitor && samples.length >= SAMPLES_TO_ENROLL) {
       // A stranger who keeps coming: remember the face, still unnamed.
+      // First time MILO sees them and they are not in any data, they
+      // are saved as a guest — and the save is logged to the history,
+      // so parents can actually see it happened (before v1.3.13 the
+      // save happened silently and nothing showed up anywhere).
       const avg = average(samples);
       if (!avg) return;
       try {
@@ -196,12 +214,18 @@
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ descriptor: avg }),
         });
-        const data = await res.json();
-        if (data && data.ok && data.visitor) {
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && data.ok && data.visitor) {
           currentVisitor = data.visitor;
+          setStatus('MILO vừa lưu một người hay đến nhà (chưa biết tên).');
+          logRecognition('MILO vừa lưu một người hay đến nhà (chưa biết tên)');
           renderList();
+        } else {
+          setStatus('Chưa lưu được người này (server bản cũ hoặc chưa chạy?).');
         }
-      } catch (_) {}
+      } catch (_) {
+        setStatus('Chưa lưu được người này (không nối được server).');
+      }
     }
   }
 
@@ -224,6 +248,11 @@
         fetch('/api/diary', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ child: currentChild(), kind: 'learned',
                                  text: `Tên người hay đến nhà: ${name}` }) }).catch(() => {});
+        // After the name is saved, update everywhere: the history gets
+        // a line too (not just the diary), and the panel refreshes so
+        // the guest shows with their name at once.
+        logRecognition(`Đã biết tên người hay đến nhà: ${name}`);
+        setStatus(`Đã lưu tên ${name} cho người hay đến nhà.`);
         renderList();
       }
     } catch (_) {}
@@ -257,10 +286,25 @@
         rename.addEventListener('click', async () => {
           const name = (prompt('Tên của người này là gì?', v.name || '') || '').trim();
           if (!name) return;
-          await fetch(`/api/visitors/${encodeURIComponent(v.id)}/name`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name }),
-          });
+          // After the name is saved, update: check the result, refresh
+          // the list, and log it — before v1.3.13 this fired blindly,
+          // so a failed save left the old name with no explanation.
+          try {
+            const res = await fetch(`/api/visitors/${encodeURIComponent(v.id)}/name`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name }),
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+              if (currentVisitor && currentVisitor.id === v.id) currentVisitor.name = name;
+              setStatus(`Đã đặt tên: ${name}.`);
+              logRecognition(`Đã đặt tên cho người hay đến nhà: ${name}`);
+            } else {
+              setStatus('Chưa đặt tên được (server bản cũ hoặc chưa chạy?).');
+            }
+          } catch (_) {
+            setStatus('Chưa đặt tên được (không nối được server).');
+          }
           renderList();
         });
         const del = document.createElement('button');

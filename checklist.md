@@ -93,8 +93,11 @@ lỗi gặp phải khi không đạt (chụp màn hình hoặc copy đúng dòng
 - [ ] Lịch sử nhận diện + nhật ký hiện đúng ngày hôm đó kể cả lúc
       0h–7h sáng (ngày giờ địa phương, không lệch sang ngày UTC).
 - [ ] Người lạ đến nhà đứng trước camera đủ lâu → lưu thành
-      "Người không tên", không lưu ảnh.
+      "Người không tên", không lưu ảnh; panel khách báo rõ đã lưu và
+      Lịch sử nhận diện có thêm 1 dòng.
 - [ ] Có người gọi tên người đó ("Chào cô Lan!") → MILO tự gắn tên.
+- [ ] Đặt tên trong panel → tên cập nhật ngay trong danh sách + có dòng
+      trong Lịch sử nhận diện; lưu lỗi thì báo rõ lý do.
 - [ ] Lần sau người đó đến → MILO chào bằng tên.
 - [ ] Panel "Người hay đến nhà" có nút Đặt tên / Xóa.
 
