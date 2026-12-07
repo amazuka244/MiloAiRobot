@@ -416,3 +416,34 @@ nhật ký. Kiểm chứng tại Muse: cú pháp JS OK; chạy server thật tes
 luồng khách đầu-cuối: tạo khách mới -> đặt tên "Lan" -> danh sách hiện
 Lan -> sighting khớp đúng mặt (distance 0.0); lịch sử nhận diện ghi/đọc
 OK.
+
+**19:15 07/12 — "Xây dựng câu hỏi dựa vào ngữ cảnh đi" (v1.3.14).** Trước đây não dự phòng chỉ có câu mẫu cố định theo từ khóa (đá bóng -> "Did you score a goal?" lần nào cũng vậy), bỏ qua cả lịch sử chat dù server đã gửi, và không biết camera đang thấy gì. Nay câu hỏi được XÂY từ ngữ cảnh thật theo thứ tự ưu tiên: (1) camera đang thấy gì (sách/bóng/gấu bông/ba lô/đang nhảy/ngồi yên... — frontend gửi kèm mỗi lượt /api/chat qua window.MiloVisualContext); (2) câu bé vừa nói — chủ đề + chi tiết bé tự nói (ở trường/với bạn An/hôm nay); (3) lịch sử — nối mạch chuyện cũ, xoay vòng kiểu hỏi (kể thêm/tại sao/chọn cái nào/tưởng tượng) và không hỏi lại câu vừa hỏi; (4) trí nhớ — gợi lại điều bé từng thích ("Hôm trước bạn bảo thích football..."); (5) giờ giấc (sáng/trưa/chiều/tối). Vẫn offline hoàn toàn, vẫn ngắn 1-3 câu, hỏi bằng đúng ngôn ngữ bé đang dùng (tiếng Anh -> hỏi tiếng Anh). Server cũng chèn giờ + ngữ cảnh camera vào tin nhắn gửi AI thật (Meta/OpenAI/Gemini/Claude) để khi có key thì AI cũng hỏi theo ngữ cảnh. Kiểm chứng tại Muse: test đơn vị 6 trường hợp (chủ đề+chi tiết, hỏi khác nhau lần 2, ngữ cảnh sách, gợi nhớ, tiếng Anh, không ngữ cảnh) đều qua; chạy server thật gọi /api/chat kèm visual trả đúng câu hỏi về quả bóng/quyển sách; node --check qua 3 file JS.
+**19:15–19:20 — "Xây dựng câu hỏi dựa vào ngữ cảnh đi" + "nhận diện
+người vẫn chưa đc chuẩn mấy hãy kiểm tra nâng cấp".** Hai việc một bản
+**v1.3.14**:
+(1) **Câu hỏi theo ngữ cảnh** (một job nền của Muse đã dựng phần lớn
+trong lúc hội thoại tạm dừng — backend `build_contextual_question` +
+đấu nối server/frontend; Muse rà soát, bỏ bản nháp trùng lặp đơn
+giản hơn của mình, bổ sung câu hỏi về thú cưng, và test lại toàn bộ):
+câu hỏi tiếp theo của MILO được DỰNG từ ngữ cảnh thật theo thứ tự —
+camera đang thấy gì (sách/bóng/gấu/chó... qua `visual` gửi kèm mỗi
+lượt chat) -> bé vừa nói gì (chủ đề + chi tiết ở đâu/khi nào/với ai
+trích từ chính câu của bé) -> lịch sử hội thoại (không hỏi lại câu đã
+hỏi) -> trí nhớ về bé (thích gì, thú cưng) -> giờ trong ngày. Áp dụng
+cả cho não offline lẫn AI thật (server chèn dòng [context: ...] vào
+prompt). Test tại Muse: 8 ca đạt (ưu tiên camera, trích chi tiết,
+trí nhớ, thú cưng, chống lặp, tích hợp reply(), fallback, giờ giấc).
+(2) **Nâng cấp nhận diện người:** trước đây mỗi hồ sơ chỉ lưu MỘT
+descriptor trung bình của 5 mẫu — trung bình hoá làm mờ ranh giới giữa
+hai người (nhất là hai bé giống nhau). Nay: mỗi hồ sơ giữ TỐI ĐA 12
+MẪU RIÊNG, khớp theo mẫu gần nhất; thêm **luật khoảng cách an toàn**
+— người thứ hai gần gần bằng người gần nhất (chênh < 0,05) thì MILO
+nói "không chắc" thay vì chào nhầm tên; chụp mẫu lại cùng tên là THÊM
+mẫu (ngày/ánh sáng mới) chứ không thay thế; chụp mẫu có cổng chất
+lượng (điểm tin cậy >= 0,75, mặt đủ to, giãn cách mẫu 1,2s cho đa dạng
+góc mặt); detector tăng inputSize 320 -> 416; khách quen tự tinh
+chỉnh descriptor sau mỗi lần gặp khớp (trộn 70/30). Hồ sơ cũ (1
+descriptor) vẫn dùng bình thường. Test tại Muse: 4 ca logic khớp mặt
+(đa mẫu, luật an toàn, tương thích hồ sơ cũ, người lạ) + test server
+thật (gộp mẫu 2 -> 3 giữ nguyên ngày tạo, khách tự tinh chỉnh về đúng
+0,09 như tính toán).

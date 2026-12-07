@@ -22,11 +22,14 @@ export class MiloAI {
     return this.status;
   }
 
-  async chat(message, { child = 'child1', activity = 'chat' } = {}) {
+  // `visual` is the live camera context (v1.3.14): {key, label} from
+  // camera.js, e.g. {key:'with_book', label:'sách'} - so MILO's questions
+  // are about what it can actually see right now.
+  async chat(message, { child = 'child1', activity = 'chat', visual = null } = {}) {
     const r = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message, child, activity, history: this.history }),
+      body: JSON.stringify({ message, child, activity, history: this.history, visual }),
     });
     const data = await r.json();
     if (!data.ok) throw new Error(data.error || 'AI error');

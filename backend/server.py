@@ -184,7 +184,22 @@ def _meta_post(path, payload, timeout=30):
                         path, payload, timeout)
 
 
-def _messages_for(message, child, activity, history):
+def _context_line(visual=None):
+    """Live context for the AI (v1.3.14): local time + what the camera sees
+    right now, so the AI asks about the real situation, not from a script."""
+    import datetime as _dt
+    now = _dt.datetime.now()
+    bits = [f"local time {now.strftime('%H:%M')}"]
+    if isinstance(visual, dict) and visual.get("key"):
+        bits.append("MILO can see right now: " + visual["key"]
+                    + (f" ({visual['label']})" if visual.get("label") else ""))
+    elif isinstance(visual, str) and visual:
+        bits.append("MILO can see right now: " + visual)
+    return ("[context: " + "; ".join(bits) + ". Ask your follow-up question "
+            "about THIS situation, in the child's language.]")
+
+
+def _messages_for(message, child, activity, history, visual=None):
     messages = [{"role": "system", "content": _system_with_memory(child)}]
     for turn in (history or [])[-10:]:
         role = turn.get("role")
@@ -193,35 +208,37 @@ def _messages_for(message, child, activity, history):
             messages.append({"role": role, "content": content})
     messages.append({
         "role": "user",
-        "content": f"[child profile: {child}; current activity mode: {activity}] {message}",
+        "content": f"[child profile: {child}; current activity mode: {activity}] "
+                   f"{_context_line(visual)} {message}",
     })
     return messages
 
 
 def _openai_style_chat(base_url, key, model, message, child, activity, history,
-                       max_tokens=300):
+                       max_tokens=300, visual=None):
     data = _bearer_post(base_url, key, "/chat/completions", {
-        "model": model, "messages": _messages_for(message, child, activity, history),
+        "model": model, "messages": _messages_for(message, child, activity, history, visual),
         "max_tokens": max_tokens, "temperature": 0.7,
     })
     return data["choices"][0]["message"]["content"].strip()
 
 
-def chat_with_gemini(message, child, activity, history):
+def chat_with_gemini(message, child, activity, history, visual=None):
     return _openai_style_chat(GEMINI_BASE_URL,
                               os.environ.get("GEMINI_API_KEY", "").strip(),
-                              GEMINI_MODEL, message, child, activity, history)
+                              GEMINI_MODEL, message, child, activity, history,
+                              visual=visual)
 
 
-def chat_with_custom(message, child, activity, history):
+def chat_with_custom(message, child, activity, history, visual=None):
     return _openai_style_chat(os.environ.get("MILO_CUSTOM_BASE_URL", "").strip(),
                               os.environ.get("MILO_CUSTOM_API_KEY", "").strip(),
                               os.environ.get("MILO_CUSTOM_MODEL", "").strip(),
-                              message, child, activity, history)
+                              message, child, activity, history, visual=visual)
 
 
-def chat_with_anthropic(message, child, activity, history):
-    messages = [m for m in _messages_for(message, child, activity, history)
+def chat_with_anthropic(message, child, activity, history, visual=None):
+    messages = [m for m in _messages_for(message, child, activity, history, visual)
                 if m["role"] != "system"]
     req = urllib.request.Request(
         "https://api.anthropic.com/v1/messages",
@@ -268,10 +285,10 @@ def _save_env_value(key, value):
     env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def chat_with_meta(message, child, activity, history):
+def chat_with_meta(message, child, activity, history, visual=None):
     data = _meta_post("/chat/completions", {
         "model": META_MODEL,
-        "messages": _messages_for(message, child, activity, history),
+        "messages": _messages_for(message, child, activity, history, visual),
         "max_tokens": 300, "reasoning_effort": "low",
     })
     return data["choices"][0]["message"]["content"].strip()
@@ -286,10 +303,10 @@ def _system_with_memory(child):
     return milo_brain.SYSTEM_PROMPT + ("\n" + note if note else "")
 
 
-def chat_with_openai(message, child, activity, history):
+def chat_with_openai(message, child, activity, history, visual=None):
     data = _openai_post("/v1/chat/completions", {
         "model": CHAT_MODEL,
-        "messages": _messages_for(message, child, activity, history),
+        "messages": _messages_for(message, child, activity, history, visual),
         "max_tokens": 220, "temperature": 0.7,
     })
     return data["choices"][0]["message"]["content"].strip()
@@ -537,6 +554,25 @@ def _valid_descriptor(desc):
                     and math.isfinite(x) for x in desc))
 
 
+def _clean_descriptors(raw, cap=12):
+    """Validate a list of face descriptors (v1.3.14 multi-sample profiles)."""
+    out = []
+    for d in raw if isinstance(raw, list) else []:
+        if _valid_descriptor(d):
+            out.append([float(x) for x in d])
+        if len(out) >= cap:
+            break
+    return out
+
+
+def _avg_descriptor(descriptors):
+    valid = [d for d in descriptors if _valid_descriptor(d)]
+    if not valid:
+        return None
+    size = len(valid[0])
+    return [sum(d[i] for d in valid) / len(valid) for i in range(size)]
+
+
 # ---------------------------------------------------------------------------
 # Recognition history (OCR reads + camera "seen" events).
 #
@@ -602,9 +638,13 @@ def _load_faces():
     for f in faces:
         if (isinstance(f, dict) and isinstance(f.get("name"), str)
                 and f["name"].strip() and _valid_descriptor(f.get("descriptor"))):
-            out.append({"name": f["name"],
-                        "descriptor": [float(x) for x in f["descriptor"]],
-                        "created": f.get("created")})
+            entry = {"name": f["name"],
+                     "descriptor": [float(x) for x in f["descriptor"]],
+                     "created": f.get("created")}
+            extra = _clean_descriptors(f.get("descriptors"))
+            if extra:
+                entry["descriptors"] = extra
+            out.append(entry)
     return out
 
 
@@ -916,6 +956,13 @@ class MiloHandler(SimpleHTTPRequestHandler):
                     return self._send_json({"ok": True, "matched": False,
                                             "distance": None if dist is None else round(dist, 3)})
                 _touch_visitor(match)
+                # Self-refine (v1.3.14): each confirmed sighting nudges
+                # the stored face a little toward today's look (new
+                # haircut, glasses, different light), so guest
+                # recognition keeps improving visit after visit.
+                seen = [float(x) for x in data["descriptor"]]
+                match["descriptor"] = [o * 0.7 + n * 0.3
+                                        for o, n in zip(match["descriptor"], seen)]
                 _save_visitors(visitors)
             return self._send_json({"ok": True, "matched": True,
                                     "visitor": _visitor_public(match),
@@ -942,14 +989,34 @@ class MiloHandler(SimpleHTTPRequestHandler):
                 return self._send_json({"ok": False, "error": "Invalid name"}, status=400)
             if not _valid_descriptor(descriptor):
                 return self._send_json({"ok": False, "error": "Descriptor must be 128 numbers"}, status=400)
-            entry = {"name": name,
-                     "descriptor": [float(x) for x in descriptor],
-                     "created": datetime.now().isoformat(timespec="seconds")}
+            # v1.3.14: keep the individual samples, not just the average.
+            samples = _clean_descriptors(payload.get("descriptors"))
+            if not samples:
+                samples = [[float(x) for x in descriptor]]
+            now = datetime.now().isoformat(timespec="seconds")
             with FACES_LOCK:
-                faces = [f for f in _load_faces() if f["name"].lower() != name.lower()]
-                faces.append(entry)
+                faces = _load_faces()
+                existing = next((f for f in faces if f["name"].lower() == name.lower()), None)
+                if existing is not None:
+                    # Re-enrolling an existing name ADDS samples (a new
+                    # day, new light, new angle) instead of replacing
+                    # them - more varied samples = more accurate matches.
+                    merged = _clean_descriptors(
+                        (existing.get("descriptors") or [existing["descriptor"]]) + samples)
+                    existing["descriptors"] = merged
+                    existing["descriptor"] = _avg_descriptor(merged)
+                    existing["updated"] = now
+                    entry = existing
+                else:
+                    entry = {"name": name,
+                             "descriptor": _avg_descriptor(samples),
+                             "descriptors": samples,
+                             "created": now}
+                    faces.append(entry)
                 _save_faces(faces)
-            return self._send_json({"ok": True, "face": entry})
+            out = dict(entry)
+            out["sample_count"] = len(entry.get("descriptors") or [entry["descriptor"]])
+            return self._send_json({"ok": True, "face": out})
         if self.path == "/api/recognitions":
             payload = self._read_json()
             child = payload.get("child", "child1")
@@ -1042,6 +1109,16 @@ class MiloHandler(SimpleHTTPRequestHandler):
             child = payload.get("child", "child1")
             activity = payload.get("activity", "chat")
             history = payload.get("history") or []
+            # Live camera context (v1.3.14): {"key": "with_book",
+            # "label": "sách"} or a plain key string; anything else ignored.
+            visual = payload.get("visual")
+            if isinstance(visual, dict):
+                visual = {"key": str(visual.get("key", ""))[:40],
+                          "label": str(visual.get("label", ""))[:60]}
+            elif isinstance(visual, str):
+                visual = {"key": visual[:40], "label": ""}
+            else:
+                visual = None
             try:
                 milo_memory.learn(child, "user", message)
                 milo_memory.log_daily(child, "heard", message)
@@ -1054,7 +1131,7 @@ class MiloHandler(SimpleHTTPRequestHandler):
             provider = _provider()
             if provider != "offline":
                 try:
-                    text = CHAT_FUNCTIONS[provider](message, child, activity, history)
+                    text = CHAT_FUNCTIONS[provider](message, child, activity, history, visual)
                     try:
                         milo_memory.learn(child, "assistant", text)
                         milo_memory.log_daily(child, "said", text)
@@ -1073,7 +1150,8 @@ class MiloHandler(SimpleHTTPRequestHandler):
                         {"ok": False, "engine": provider,
                          "error": f"Could not reach {provider} API: {e}"}, status=502)
             result = milo_brain.reply(message, child=child, activity=activity,
-                                      history=history, memory=mem_profile)
+                                      history=history, memory=mem_profile,
+                                      visual=visual)
             try:
                 milo_memory.learn(child, "assistant", result.get("text", ""))
                 milo_memory.log_daily(child, "said", result.get("text", ""))

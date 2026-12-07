@@ -49,7 +49,7 @@ async function handleChildSpeech(text) {
   const avatar = $('avatar');
   if (avatar) avatar.dataset.state = 'thinking';
   try {
-    const data = await ai.chat(text, { child: currentChild(), activity: currentActivity() });
+    const data = await ai.chat(text, { child: currentChild(), activity: currentActivity(), visual: window.MiloVisualContext || null });
     refreshBrain();
     if (window.MiloRefreshDiary) window.MiloRefreshDiary();
     $('aiEngine').textContent = data.engine === 'meta' ? 'Muse (Meta API)' : data.engine === 'openai' ? 'OpenAI' : 'Não dự phòng (offline)';

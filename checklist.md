@@ -56,6 +56,10 @@ lỗi gặp phải khi không đạt (chụp màn hình hoặc copy đúng dòng
 - [ ] Thước đo âm lượng nhảy theo giọng nói.
 - [ ] Nói tiếng Việt → transcript hiện đúng câu vừa nói.
 - [ ] Đổi sang "Nghe English" → nói tiếng Anh được nhận đúng.
+- [ ] Bé kể "hôm nay con đá bóng ở trường" → MILO hỏi tiếp đúng về đá
+      bóng ở trường, không hỏi câu mẫu chung chung; camera thấy sách/
+      gấu/bóng → câu hỏi nhắc đúng vật đó; không hỏi lại câu đã hỏi
+      trong cùng buổi.
 - [ ] Trẻ nói chen khi MILO đang đọc → MILO dừng đọc ngay (barge-in).
 - [ ] Bé nói mà chữ không hiện: dòng Micro + dòng chữ dưới micro phải
       hiện rõ lý do (chưa nghe rõ / mất mạng / không thấy micro...),
@@ -90,6 +94,10 @@ lỗi gặp phải khi không đạt (chụp màn hình hoặc copy đúng dòng
       camera" mỗi lần MILO nhận ra người quen (bé, người nhà, khách quen).
 - [ ] Panel "Hồ sơ khuôn mặt": chưa có hồ sơ thì ghi rõ phải nhập tên
       rồi bấm Chụp mẫu; server chưa chạy thì ghi rõ chưa tải được.
+- [ ] Mỗi hồ sơ hiện số mẫu; chụp mẫu lại cùng tên là THÊM mẫu (tổng
+      mẫu tăng, tối đa 12) chứ không thay thế.
+- [ ] Hai bé giống nhau đứng lần lượt trước camera: MILO chào đúng tên
+      từng bé; lúc không chắc thì chào như khách, không chào nhầm tên.
 - [ ] Lịch sử nhận diện + nhật ký hiện đúng ngày hôm đó kể cả lúc
       0h–7h sáng (ngày giờ địa phương, không lệch sang ngày UTC).
 - [ ] Người lạ đến nhà đứng trước camera đủ lâu → lưu thành

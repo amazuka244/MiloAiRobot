@@ -1,12 +1,14 @@
 // MILO Face ID — opt-in face enrollment + recognition.
 //
 // Parents enroll a person (a child, Bố, Mẹ, Ông, Bà…) from the "Hồ sơ
-// khuôn mặt" panel: MILO captures a few samples from the live camera and
-// averages them into ONE 128-number face descriptor. Only that numeric
-// descriptor and the name are stored — in data/faces.json on this
-// machine, via the local server. NO photos are ever stored and nothing
-// leaves the machine; profiles can be deleted from the panel at any
-// time. Recognition runs locally in the browser (face-api.js): while
+// khuôn mặt" panel: MILO captures a few samples from the live camera
+// and stores them as SEVERAL 128-number face descriptors per person
+// (matching uses the closest sample; before v1.3.14 the samples were
+// averaged into one descriptor, which blurred identities and hurt
+// accuracy). Only those numeric descriptors and the name are stored —
+// in data/faces.json on this machine, via the local server. NO photos
+// are ever stored and nothing leaves the machine; profiles can be
+// deleted from the panel at any time. Recognition runs locally in the browser (face-api.js): while
 // the camera is on, the primary face's descriptor is compared against
 // the enrolled profiles; a stable match lets MILO greet the person by
 // name and, for the two children, switch the active profile.
@@ -22,6 +24,10 @@
   // ------------------------------------------------------------------
 
   const MATCH_THRESHOLD = 0.6; // face-api.js convention: < 0.6 = same person
+  // Two enrolled people can both be "close" to one face (siblings!).
+  // If the runner-up is nearly as close as the winner, MILO says
+  // "unknown" instead of greeting the wrong person by name.
+  const MATCH_MARGIN = 0.05;
 
   function euclideanDistance(a, b) {
     if (!a || !b || a.length !== b.length) return Infinity;
@@ -44,16 +50,32 @@
     return out;
   }
 
+  // Distance to a profile = distance to its CLOSEST stored sample.
+  // A profile keeps several samples (different days, light, angles);
+  // matching only the single averaged descriptor blurred identities
+  // together, which was the main accuracy problem before v1.3.14.
+  function profileDistance(descriptor, profile) {
+    const all = (profile.descriptors && profile.descriptors.length)
+      ? profile.descriptors : [profile.descriptor];
+    let best = Infinity;
+    for (const d of all) best = Math.min(best, euclideanDistance(descriptor, d));
+    return best;
+  }
+
   // Best enrolled profile for a descriptor, or null when the closest
-  // profile is still at/above the threshold (unknown person).
+  // profile is still at/above the threshold (unknown person), or when
+  // two profiles are too close to call (the margin rule above).
   function bestMatch(descriptor, profiles, threshold = MATCH_THRESHOLD) {
     if (!descriptor || !profiles || !profiles.length) return null;
-    let best = null;
+    let best = null, second = null;
     for (const p of profiles) {
-      const distance = euclideanDistance(descriptor, p.descriptor);
-      if (best === null || distance < best.distance) best = { name: p.name, distance };
+      const distance = profileDistance(descriptor, p);
+      if (best === null || distance < best.distance) { second = best; best = { name: p.name, distance }; }
+      else if (second === null || distance < second.distance) second = { name: p.name, distance };
     }
-    return best && best.distance < threshold ? best : null;
+    if (!best || best.distance >= threshold) return null;
+    if (second && second.distance - best.distance < MATCH_MARGIN) return null;
+    return best;
   }
 
   // Hysteresis, same style as the age tracker: the matched name (or
@@ -99,7 +121,7 @@
     }
   }
 
-  const core = { MATCH_THRESHOLD, euclideanDistance, averageDescriptors, bestMatch, IdentityTracker };
+  const core = { MATCH_THRESHOLD, MATCH_MARGIN, euclideanDistance, averageDescriptors, bestMatch, profileDistance, IdentityTracker };
   if (typeof module !== 'undefined' && module.exports) module.exports = core;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   window.MiloFaceIdCore = core;
@@ -115,8 +137,8 @@
   const START_DELAY_MS = 1400;
   const PRESENCE_STALE_MS = 4000;
   const ENROLL_SAMPLES = 5;
-  const ENROLL_INTERVAL_MS = 800;
-  const ENROLL_MAX_ATTEMPTS = 25;
+  const ENROLL_INTERVAL_MS = 1200; // slower spacing = more pose variety per sample
+  const ENROLL_MAX_ATTEMPTS = 30;
 
   const video = document.getElementById('cameraVideo');
   const label = document.getElementById('identityState');
@@ -267,7 +289,10 @@
   }
 
   function tinyOptions() {
-    return new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+    // 416 (up from 320): a larger detector input finds faces more
+    // reliably and yields cleaner descriptors - worth it at a 3s
+    // recognition interval.
+    return new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.5 });
   }
 
   // --- recognition loop --------------------------------------------------
@@ -337,8 +362,16 @@
           const result = await faceapi.detectSingleFace(video, tinyOptions())
             .withFaceLandmarks().withFaceDescriptor();
           if (result && result.descriptor) {
-            samples.push(Array.from(result.descriptor));
-            if (onProgress) onProgress(samples.length, ENROLL_SAMPLES);
+            // Quality gate: blurry, tiny or low-confidence faces make
+            // unreliable samples - skip them and let the loop retry
+            // instead of storing a bad sample that hurts accuracy.
+            const det = result.detection || {};
+            const box = det.box || {};
+            const wideEnough = !video.videoWidth || (box.width || 0) >= video.videoWidth * 0.12;
+            if ((det.score || 0) >= 0.75 && wideEnough) {
+              samples.push(Array.from(result.descriptor));
+              if (onProgress) onProgress(samples.length, ENROLL_SAMPLES);
+            }
           }
         } catch (e) { /* a missed frame just costs one attempt */ }
         if (samples.length < ENROLL_SAMPLES) {
@@ -348,11 +381,15 @@
       if (samples.length < 3) {
         throw new Error('Chưa chụp đủ mẫu rõ nét. Đứng gần hơn, đủ sáng, nhìn thẳng vào camera rồi thử lại.');
       }
+      // Keep the individual samples, not just their average: matching
+      // against several real samples is markedly more accurate. The
+      // server merges them into the profile (re-enrolling a name ADDS
+      // samples from a new day / light instead of replacing them).
       const descriptor = averageDescriptors(samples);
       const res = await fetch('/api/faces', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, descriptor })
+        body: JSON.stringify({ name, descriptor, descriptors: samples })
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error((data && data.error) || 'Server từ chối lưu hồ sơ.');
@@ -395,8 +432,9 @@
       const row = document.createElement('div');
       row.className = 'face-profile-row';
       const when = p.created ? new Date(p.created).toLocaleDateString('vi-VN') : '';
+      const n = (p.descriptors && p.descriptors.length) || 1;
       const span = document.createElement('span');
-      span.textContent = when ? `${p.name} · lưu ngày ${when}` : p.name;
+      span.textContent = when ? `${p.name} · ${n} mẫu · lưu ngày ${when}` : `${p.name} · ${n} mẫu`;
       const del = document.createElement('button');
       del.className = 'secondary-button';
       del.textContent = 'Xoá';
@@ -427,10 +465,13 @@
       enrollBtn.disabled = true;
       if (enrollStatus) enrollStatus.textContent = `Đang chụp mẫu cho ${name}… Nhìn thẳng vào camera, rồi hơi nghiêng trái, nghiêng phải nhé.`;
       try {
-        await enroll(name, (got, total) => {
+        const face = await enroll(name, (got, total) => {
           if (enrollStatus) enrollStatus.textContent = `Đã chụp ${got}/${total} mẫu cho ${name}…`;
         });
-        if (enrollStatus) enrollStatus.textContent = `Xong! Từ giờ MILO sẽ nhận ra ${name} và chào bằng tên.`;
+        const total = face && face.sample_count;
+        if (enrollStatus) enrollStatus.textContent = (total && total > ENROLL_SAMPLES)
+          ? `Xong! Đã thêm mẫu cho ${name} (tổng ${total} mẫu) — càng nhiều mẫu ở nhiều ngày/ánh sáng, MILO nhận ra ${name} càng chuẩn.`
+          : `Xong! Từ giờ MILO sẽ nhận ra ${name} và chào bằng tên.`;
         if (nameInput) nameInput.value = '';
       } catch (e) {
         if (enrollStatus) enrollStatus.textContent = e.message;

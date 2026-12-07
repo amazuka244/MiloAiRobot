@@ -42,9 +42,18 @@ function loadVisionLib() {
     arms_up: 'Giơ tay lên cao', dancing: 'Đang nhảy múa', with_book: 'Có sách', with_ball: 'Có bóng',
     with_cup: 'Có cốc uống', with_bottle: 'Có chai nước', with_teddy: 'Có gấu bông', with_phone: 'Có điện thoại',
     with_snack: 'Đang ăn', with_dog: 'Có chó', with_cat: 'Có mèo', with_backpack: 'Có ba lô' };
+  // Live visual context for the chat brain (v1.3.14): voice-ui.js sends
+  // this with every /api/chat call so MILO's questions are built from
+  // what the camera sees right now, not from a fixed script.
+  window.MiloVisualContext = null;
   const analyzer = new MiloContextAnalyzer(
     (text, ctx) => window.dispatchEvent(new CustomEvent('milo:context-question', { detail: { text, context: ctx } })),
-    (ctx) => { if (contextState) contextState.textContent = contextLabels[ctx] || ctx; }
+    (ctx) => {
+      if (contextState) contextState.textContent = contextLabels[ctx] || ctx;
+      const obj = latestObjects.find(o => o.key === ctx);
+      window.MiloVisualContext = (ctx && ctx !== 'none' && ctx !== 'observing' && ctx !== 'looking_at_milo')
+        ? { key: ctx, label: obj ? obj.label : '' } : null;
+    }
   );
 
   function setCameraStatus(text, active) {
