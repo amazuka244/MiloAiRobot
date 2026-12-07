@@ -1001,8 +1001,14 @@ class MiloHandler(SimpleHTTPRequestHandler):
                     # Re-enrolling an existing name ADDS samples (a new
                     # day, new light, new angle) instead of replacing
                     # them - more varied samples = more accurate matches.
-                    merged = _clean_descriptors(
-                        (existing.get("descriptors") or [existing["descriptor"]]) + samples)
+                    merged_all = (existing.get("descriptors")
+                                  or [existing["descriptor"]]) + samples
+                    if len(merged_all) > 12:
+                        # Rolling window for adaptive learning (v1.3.15):
+                        # keep the 2 original enrollment samples plus the
+                        # 10 newest looks.
+                        merged_all = merged_all[:2] + merged_all[-10:]
+                    merged = _clean_descriptors(merged_all)
                     existing["descriptors"] = merged
                     existing["descriptor"] = _avg_descriptor(merged)
                     existing["updated"] = now

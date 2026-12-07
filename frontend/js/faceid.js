@@ -66,16 +66,62 @@
   // profile is still at/above the threshold (unknown person), or when
   // two profiles are too close to call (the margin rule above).
   function bestMatch(descriptor, profiles, threshold = MATCH_THRESHOLD) {
-    if (!descriptor || !profiles || !profiles.length) return null;
+    const { best } = matchDetail(descriptor, profiles, threshold);
+    return best;
+  }
+
+  // Full match picture: the winning profile AND the runner-up, so the
+  // adaptive-learning gate can demand a bigger win than plain matching.
+  function matchDetail(descriptor, profiles, threshold = MATCH_THRESHOLD) {
+    if (!descriptor || !profiles || !profiles.length) return { best: null, second: null };
     let best = null, second = null;
     for (const p of profiles) {
       const distance = profileDistance(descriptor, p);
       if (best === null || distance < best.distance) { second = best; best = { name: p.name, distance }; }
       else if (second === null || distance < second.distance) second = { name: p.name, distance };
     }
-    if (!best || best.distance >= threshold) return null;
-    if (second && second.distance - best.distance < MATCH_MARGIN) return null;
-    return best;
+    if (!best || best.distance >= threshold) return { best: null, second };
+    if (second && second.distance - best.distance < MATCH_MARGIN) return { best: null, second };
+    return { best, second };
+  }
+
+  // Component-wise median of several descriptors of the SAME face read
+  // over a short burst: one blurry or half-turned frame can no longer
+  // flip the result (Face ID reads the face many times too).
+  function medianDescriptor(list) {
+    const valid = (list || []).filter(d => d && d.length);
+    if (!valid.length) return null;
+    const size = valid[0].length;
+    const out = new Array(size);
+    for (let i = 0; i < size; i++) {
+      const col = valid.map(d => d[i]).sort((a, b) => a - b);
+      out[i] = col[Math.floor(col.length / 2)];
+    }
+    return out;
+  }
+
+  // Rough head pose from the 68 landmarks: turn (-1..1, 0 = facing the
+  // camera) and pitch (nose height between eyes and chin, ~0.5 =
+  // level). Good enough to GUIDE enrollment poses and to reject
+  // turned-away frames at recognition time.
+  function estimatePose(positions) {
+    if (!positions || positions.length < 48) return { turn: 0, pitch: 0.5 };
+    const avg = (from, to) => {
+      let x = 0, y = 0;
+      for (let i = from; i <= to; i++) { x += positions[i].x; y += positions[i].y; }
+      const n = to - from + 1;
+      return { x: x / n, y: y / n };
+    };
+    const eyeL = avg(36, 41), eyeR = avg(42, 47);
+    const nose = positions[30], chin = positions[8];
+    const eyeMidX = (eyeL.x + eyeR.x) / 2;
+    const eyeDist = Math.abs(eyeR.x - eyeL.x) || 0.001;
+    const eyeY = (eyeL.y + eyeR.y) / 2;
+    const faceH = Math.abs(chin.y - eyeY) || 0.001;
+    return {
+      turn: (nose.x - eyeMidX) / eyeDist,
+      pitch: (nose.y - eyeY) / faceH,
+    };
   }
 
   // Hysteresis, same style as the age tracker: the matched name (or
@@ -121,7 +167,7 @@
     }
   }
 
-  const core = { MATCH_THRESHOLD, MATCH_MARGIN, euclideanDistance, averageDescriptors, bestMatch, profileDistance, IdentityTracker };
+  const core = { MATCH_THRESHOLD, MATCH_MARGIN, euclideanDistance, averageDescriptors, bestMatch, matchDetail, profileDistance, medianDescriptor, estimatePose, IdentityTracker };
   if (typeof module !== 'undefined' && module.exports) module.exports = core;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   window.MiloFaceIdCore = core;
@@ -136,9 +182,7 @@
   const RECOGNIZE_INTERVAL_MS = 3000; // age sampling runs every 2.5s; offset below avoids collisions
   const START_DELAY_MS = 1400;
   const PRESENCE_STALE_MS = 4000;
-  const ENROLL_SAMPLES = 5;
-  const ENROLL_INTERVAL_MS = 1200; // slower spacing = more pose variety per sample
-  const ENROLL_MAX_ATTEMPTS = 30;
+  const ENROLL_SAMPLES = 10; // 5 guided poses x 2 samples (see ENROLL_POSES)
 
   const video = document.getElementById('cameraVideo');
   const label = document.getElementById('identityState');
@@ -306,29 +350,85 @@
     if (!await ensureLoaded()) return;
     recognizing = true;
     try {
-      const results = await faceapi.detectAllFaces(video, tinyOptions())
-        .withFaceLandmarks().withFaceDescriptors();
-      if (!results || !results.length) return;
-      let primary = results[0];
-      let bestArea = 0;
-      for (const r of results) {
-        const box = r.detection && r.detection.box;
-        const area = box ? box.width * box.height : 0;
-        if (area > bestArea) { bestArea = area; primary = r; }
+      // Burst consensus (Face ID style): read the face 3 times over
+      // ~half a second, keep only clear, near-frontal frames, and match
+      // the MEDIAN descriptor. One blurry or half-turned frame can no
+      // longer flip who MILO thinks this is.
+      const burst = [];
+      for (let i = 0; i < 3; i++) {
+        const results = await faceapi.detectAllFaces(video, tinyOptions())
+          .withFaceLandmarks().withFaceDescriptors();
+        if (results && results.length) {
+          let primary = null;
+          let bestArea = 0;
+          for (const r of results) {
+            const box = r.detection && r.detection.box;
+            const area = box ? box.width * box.height : 0;
+            if (area > bestArea) { bestArea = area; primary = r; }
+          }
+          if (primary && primary.descriptor
+              && (primary.detection.score || 0) >= 0.7
+              && Math.abs(estimatePose(primary.landmarks.positions).turn) <= 0.5) {
+            burst.push(Array.from(primary.descriptor));
+          }
+        }
+        if (i < 2) await new Promise(r => setTimeout(r, 160));
       }
-      if (!primary || !primary.descriptor) return;
-      const match = bestMatch(Array.from(primary.descriptor), profiles, MATCH_THRESHOLD);
+      if (!burst.length) return;
+      const descriptor = medianDescriptor(burst);
+      const { best, second } = matchDetail(descriptor, profiles, MATCH_THRESHOLD);
+      const match = best;
       // Raw material for the visitors feature (unknown faces included).
       window.dispatchEvent(new CustomEvent('milo:face-sample', {
-        detail: { descriptor: Array.from(primary.descriptor),
-                  matchedName: match ? match.name : null } }));
+        detail: { descriptor, matchedName: match ? match.name : null } }));
       const { name, changed } = tracker.push(match ? match.name : null);
       if (changed) setIdentity(name, true);
+      maybeAdaptProfile(match, second, descriptor);
     } catch (e) {
       console.warn('[MILO FaceID] Recognition failed:', e);
     } finally {
       recognizing = false;
     }
+  }
+
+  // --- adaptive learning (the Face ID habit) ---------------------------
+  // When MILO is VERY sure who this is (a close match with a clear win
+  // over the runner-up) and this exact look is not in the profile yet,
+  // the look is quietly added as a new sample. Haircuts, glasses and
+  // growing up get absorbed over time instead of slowly breaking
+  // recognition. Strict gates + a 10-minute throttle prevent drift.
+  const ADAPT_MAX_DISTANCE = 0.45;
+  const ADAPT_MIN_MARGIN = 0.12;
+  const ADAPT_MIN_NOVELTY = 0.15;
+  const ADAPT_INTERVAL_MS = 10 * 60 * 1000;
+  const lastAdaptAt = {};
+
+  async function maybeAdaptProfile(match, second, descriptor) {
+    if (!match || match.distance > ADAPT_MAX_DISTANCE) return;
+    if (second && second.distance - match.distance < ADAPT_MIN_MARGIN) return;
+    const profile = profiles.find(p => p.name === match.name);
+    if (!profile) return;
+    const stored = (profile.descriptors && profile.descriptors.length)
+      ? profile.descriptors : [profile.descriptor];
+    let novelty = Infinity;
+    for (const d of stored) novelty = Math.min(novelty, euclideanDistance(descriptor, d));
+    if (novelty < ADAPT_MIN_NOVELTY) return; // this look is already known
+    const now = Date.now();
+    if (lastAdaptAt[match.name] && now - lastAdaptAt[match.name] < ADAPT_INTERVAL_MS) return;
+    lastAdaptAt[match.name] = now;
+    try {
+      const res = await fetch('/api/faces', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: match.name, descriptor, descriptors: [descriptor] })
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        console.info('[MILO FaceID] Learned a new look for', match.name);
+        await fetchProfiles();
+        renderProfileList();
+      }
+    } catch (e) { /* adaptation is best-effort only */ }
   }
 
   setTimeout(() => {
@@ -346,7 +446,20 @@
 
   // --- enrollment --------------------------------------------------------
 
-  async function enroll(name, onProgress) {
+  // Guided multi-pose enrollment (Face ID style): MILO asks for five
+  // head poses and keeps 2 clear samples of each, so the profile covers
+  // how the person actually looks from day to day - not five copies of
+  // the same frontal frame.
+  const ENROLL_POSES = [
+    { key: 'straight', label: 'nhìn thẳng vào camera', ok: p => Math.abs(p.turn) <= 0.18 && p.pitch >= 0.40 && p.pitch <= 0.62 },
+    { key: 'left', label: 'nghiêng mặt sang trái một chút', ok: p => p.turn <= -0.28 },
+    { key: 'right', label: 'nghiêng mặt sang phải một chút', ok: p => p.turn >= 0.28 },
+    { key: 'up', label: 'ngước mặt lên một chút', ok: p => p.pitch <= 0.40 },
+    { key: 'down', label: 'cúi mặt xuống một chút', ok: p => p.pitch >= 0.62 },
+  ];
+  const ENROLL_PER_POSE = 2;
+
+  async function enroll(name, onStatus) {
     if (enrolling) throw new Error('Đang chụp mẫu, chờ một chút nhé.');
     if (!video || video.readyState < 2 || !video.videoWidth) {
       throw new Error('Hãy bật camera và đứng trước ống kính trước khi chụp mẫu.');
@@ -355,31 +468,38 @@
     enrolling = true;
     try {
       const samples = [];
-      let attempts = 0;
-      while (samples.length < ENROLL_SAMPLES && attempts < ENROLL_MAX_ATTEMPTS) {
-        attempts += 1;
-        try {
-          const result = await faceapi.detectSingleFace(video, tinyOptions())
-            .withFaceLandmarks().withFaceDescriptor();
-          if (result && result.descriptor) {
-            // Quality gate: blurry, tiny or low-confidence faces make
-            // unreliable samples - skip them and let the loop retry
-            // instead of storing a bad sample that hurts accuracy.
-            const det = result.detection || {};
-            const box = det.box || {};
-            const wideEnough = !video.videoWidth || (box.width || 0) >= video.videoWidth * 0.12;
-            if ((det.score || 0) >= 0.75 && wideEnough) {
-              samples.push(Array.from(result.descriptor));
-              if (onProgress) onProgress(samples.length, ENROLL_SAMPLES);
+      for (const pose of ENROLL_POSES) {
+        let got = 0;
+        let attempts = 0;
+        while (got < ENROLL_PER_POSE && attempts < 40) {
+          attempts += 1;
+          if (onStatus) onStatus(`${name}: hãy ${pose.label}… (đã có ${samples.length + got}/${ENROLL_SAMPLES} mẫu)`);
+          try {
+            const result = await faceapi.detectSingleFace(video, tinyOptions())
+              .withFaceLandmarks().withFaceDescriptor();
+            if (result && result.descriptor) {
+              // Quality gate: blurry, tiny or low-confidence faces make
+              // unreliable samples - skip them and let the loop retry
+              // instead of storing a bad sample that hurts accuracy.
+              const det = result.detection || {};
+              const box = det.box || {};
+              const wideEnough = !video.videoWidth || (box.width || 0) >= video.videoWidth * 0.12;
+              if ((det.score || 0) >= 0.75 && wideEnough
+                  && pose.ok(estimatePose(result.landmarks.positions))) {
+                samples.push(Array.from(result.descriptor));
+                got += 1;
+              }
             }
+          } catch (e) { /* a missed frame just costs one attempt */ }
+          if (got < ENROLL_PER_POSE) {
+            await new Promise(r => setTimeout(r, 450));
           }
-        } catch (e) { /* a missed frame just costs one attempt */ }
-        if (samples.length < ENROLL_SAMPLES) {
-          await new Promise(r => setTimeout(r, ENROLL_INTERVAL_MS));
         }
+        // A pose someone cannot manage costs only its own samples,
+        // not the whole enrollment.
       }
-      if (samples.length < 3) {
-        throw new Error('Chưa chụp đủ mẫu rõ nét. Đứng gần hơn, đủ sáng, nhìn thẳng vào camera rồi thử lại.');
+      if (samples.length < 6) {
+        throw new Error('Chưa chụp đủ mẫu rõ nét. Đứng gần hơn, đủ sáng, làm theo hướng dẫn từng góc mặt rồi thử lại.');
       }
       // Keep the individual samples, not just their average: matching
       // against several real samples is markedly more accurate. The
@@ -465,8 +585,8 @@
       enrollBtn.disabled = true;
       if (enrollStatus) enrollStatus.textContent = `Đang chụp mẫu cho ${name}… Nhìn thẳng vào camera, rồi hơi nghiêng trái, nghiêng phải nhé.`;
       try {
-        const face = await enroll(name, (got, total) => {
-          if (enrollStatus) enrollStatus.textContent = `Đã chụp ${got}/${total} mẫu cho ${name}…`;
+        const face = await enroll(name, (text) => {
+          if (enrollStatus) enrollStatus.textContent = text;
         });
         const total = face && face.sample_count;
         if (enrollStatus) enrollStatus.textContent = (total && total > ENROLL_SAMPLES)

@@ -447,3 +447,24 @@ descriptor) vẫn dùng bình thường. Test tại Muse: 4 ca logic khớp mặ
 (đa mẫu, luật an toàn, tương thích hồ sơ cũ, người lạ) + test server
 thật (gộp mẫu 2 -> 3 giữ nguyên ngày tạo, khách tự tinh chỉnh về đúng
 0,09 như tính toán).
+**19:24 — "Nhận diện người phải nâng cấp chính xác hơn kiểu faceid
+ấy".** **v1.3.15 — nhận diện theo đúng CÁCH Face ID làm việc** (Face ID
+thật còn có camera chiều sâu 3D phần cứng mà webcam thường không có —
+đã nói rõ với Richard; bản này nâng toàn bộ phần mềm quanh model):
+(1) **Chụp mẫu có hướng dẫn 5 góc mặt** — MILO nhắc từng góc (thẳng,
+nghiêng trái, nghiêng phải, ngước lên, cúi xuống), mỗi góc 2 mẫu rõ
+nét = 10 mẫu/hồ sơ, thay cho 5 mẫu gần như trùng nhau trước đây; tư
+thế đầu ước lượng từ 68 điểm mốc (`estimatePose`).
+(2) **Khớp theo loạt 3 khung hình** — mỗi lượt nhận diện đọc mặt 3 lần
+trong ~0,5s, chỉ giữ khung rõ + gần chính diện (điểm >= 0,7, lệch mặt
+<= 0,5), khớp bằng descriptor TRUNG VỊ: một khung mờ/nghiêng không
+còn lật kết quả.
+(3) **Tự học thích ứng kiểu Face ID** — nhận ra THẬT chắc (khoảng
+cách <= 0,45, thắng người thứ hai >= 0,12) và diện mạo này chưa có
+trong hồ sơ (khác mọi mẫu >= 0,15) thì MILO lặng lẽ thêm mẫu mới, tối
+đa 1 lần/10 phút/người: đổi kiểu tóc, đeo kính, bé lớn dần đều được
+hấp thụ thay vì làm hỏng nhận diện. Server giữ cửa sổ trượt 12 mẫu:
+2 mẫu gốc + 10 mẫu mới nhất.
+Test tại Muse: logic lõi 7 ca (trung vị loại khung nhiễu, ước lượng
+tư thế 4 hướng, matchDetail) + server thật (cửa sổ trượt giữ đúng
+[0.00, 0.01, ..., 0.54] như thiết kế).
