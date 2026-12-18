@@ -6,3 +6,7 @@ firmware_version.txt
 *.bin
 __pycache__/
 *.pyc
+brain.db-wal
+brain.db-shm
+test-cert.pem
+test-key.pem

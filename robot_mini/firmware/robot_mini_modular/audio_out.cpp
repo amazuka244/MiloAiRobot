@@ -33,3 +33,10 @@ void audioOutPlayStream(WiFiClient* stream, int totalLen, uint32_t sampleRate) {
   }
   i2sAmp.end();
 }
+
+void audioOutPlayPcm(const int16_t* pcm, int samples, uint32_t sampleRate) {
+  i2sAmp.setPins(PIN_AMP_BCLK, PIN_AMP_LRC, PIN_AMP_DIN);
+  if (!i2sAmp.begin(I2S_MODE_STD, sampleRate, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO)) return;
+  i2sAmp.write((uint8_t*)pcm, samples * sizeof(int16_t));
+  i2sAmp.end();
+}

@@ -1,5 +1,5 @@
 // ============================================================
-// ROBOT MINI ESP32-S3 — FIRMWARE DẠNG MODULE v2.1.0
+// ROBOT MINI ESP32-S3 — FIRMWARE DẠNG MODULE v2.2.0
 // Mỗi chức năng một module riêng (xem KIEN_TRUC_MODULE.md):
 //   robot_config   chân nối + hằng số (nơi duy nhất đổi chân)
 //   config_store   cấu hình trong NVS    provisioning  trang cài đặt khách

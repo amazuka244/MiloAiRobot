@@ -42,6 +42,9 @@ void robotCoreBegin(ModuleRegistry& modules) {
   otaBegin();
   otaCheckUpdate();
   audioOutBeep(1000, 200);
+  // Khởi động tới đây = Wi-Fi + module ổn định: xác nhận bản firmware
+  // hiện tại chạy tốt (hủy rollback nếu đang chờ xác nhận sau OTA).
+  otaMarkValidIfPending();
   ledEyeSetState(LED_READY);
   Serial.println("[SAN SANG] Giu nut BOOT tren bo va noi, tha ra de gui");
 }

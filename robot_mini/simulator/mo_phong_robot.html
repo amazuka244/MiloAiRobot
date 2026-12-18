@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mô phỏng phần cứng — Robot mini ESP32-S3</title>
+<style>
+  :root{
+    --bg:#f5f5f7; --card:#fff; --text:#1d1d1f; --muted:#6e6e73;
+    --accent:#0071e3; --green:#34c759; --red:#ff3b30; --orange:#ff9500;
+    --border:#e3e3e8; --radius:18px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#161617; --card:#232324; --text:#f5f5f7; --muted:#a1a1a6; --border:#3a3a3c; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+  .wrap{max-width:980px;margin:0 auto;padding:20px 16px 48px}
+  h1{font-size:26px;margin:8px 0 4px}
+  .sub{color:var(--muted);margin:0 0 18px;font-size:15px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:760px){ .grid{grid-template-columns:1fr} }
+  .card{background:var(--card);border:1px solid var(--border);
+        border-radius:var(--radius);padding:18px;margin-bottom:16px}
+  .card h2{font-size:17px;margin:0 0 12px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  label{font-size:13px;color:var(--muted);display:block;margin:10px 0 4px}
+  input[type=text],input[type=password]{width:100%;padding:10px 12px;font-size:15px;
+    border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text)}
+  button{border:0;border-radius:980px;padding:10px 18px;font-size:15px;cursor:pointer;
+         background:var(--accent);color:#fff}
+  button.secondary{background:var(--bg);color:var(--accent);border:1px solid var(--border)}
+  button:disabled{opacity:.45;cursor:default}
+  .hint{font-size:13px;color:var(--muted);margin-top:8px;line-height:1.5}
+
+  /* Thân robot */
+  .robot{display:flex;flex-direction:column;align-items:center;gap:14px}
+  .body{width:230px;height:250px;background:#1c1c1e;border-radius:34px;position:relative;
+        box-shadow:0 18px 40px rgba(0,0,0,.25)}
+  .antenna{width:6px;height:44px;background:#8e8e93;border-radius:3px;margin:0 auto;
+           position:relative;top:-2px}
+  .antenna::after{content:"";position:absolute;top:-14px;left:50%;transform:translateX(-50%);
+    width:16px;height:16px;border-radius:50%;background:var(--orange)}
+  .face{position:absolute;inset:52px 22px auto;display:flex;justify-content:space-between;padding:0 26px}
+  .eye{width:44px;height:44px;border-radius:50%;background:#3a3a3c;transition:all .15s}
+  .eye.on{background:#fff;box-shadow:0 0 26px 8px rgba(255,255,255,.75)}
+  .eye.listen{background:#64d2ff;box-shadow:0 0 26px 8px rgba(100,210,255,.8)}
+  .eye.think{background:var(--orange);box-shadow:0 0 26px 8px rgba(255,149,0,.8);
+             animation:blink .5s infinite alternate}
+  .eye.talk{background:var(--green);box-shadow:0 0 26px 8px rgba(52,199,89,.8)}
+  .eye.off{background:#48484a;box-shadow:none}
+  @keyframes blink{from{transform:scaleY(1)}to{transform:scaleY(.35)}}
+  .mouth{position:absolute;left:50%;transform:translateX(-50%);bottom:56px;width:64px;height:10px;
+         border-radius:6px;background:#48484a}
+  .mouth.talk{background:var(--green);animation:mouth .18s infinite alternate}
+  @keyframes mouth{from{height:6px}to{height:22px}}
+  .leds{position:absolute;top:16px;left:18px;display:flex;gap:8px;align-items:center}
+  .pwr{width:12px;height:12px;border-radius:50%;background:var(--red);box-shadow:0 0 10px var(--red)}
+  .wifi{font-size:13px;color:#a1a1a6}
+  .state{font-size:16px;font-weight:600;text-align:center}
+  .wheels{display:flex;gap:90px}
+  .wheel{width:58px;height:58px;border-radius:50%;background:#2c2c2e;border:6px solid #48484a;
+         position:relative}
+  .wheel::after{content:"";position:absolute;left:50%;top:4px;width:6px;height:16px;
+    margin-left:-3px;border-radius:3px;background:#f5f5f7}
+  .boot{width:150px;height:150px;border-radius:50%;font-size:18px;font-weight:600;
+        background:var(--accent);touch-action:none;user-select:none;-webkit-user-select:none}
+  .boot.holding{background:var(--red);transform:scale(.96)}
+  .switch{display:flex;align-items:center;gap:10px;font-size:15px}
+  .switch input{width:22px;height:22px}
+  .pad{display:grid;grid-template-columns:repeat(3,64px);gap:8px;justify-content:center}
+  .pad button{padding:14px 0;border-radius:14px;font-size:18px}
+  .speed{text-align:center;color:var(--muted);font-size:14px;margin-top:8px}
+  #log{background:#1c1c1e;color:#d1d1d6;border-radius:12px;padding:12px;height:220px;
+       overflow:auto;font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.55;
+       white-space:pre-wrap;word-break:break-word}
+  .brain{font-size:14px;line-height:1.6}
+  .brain table{border-collapse:collapse;width:100%}
+  .brain td{border-bottom:1px solid var(--border);padding:6px 4px;vertical-align:top}
+  .badge{display:inline-block;padding:2px 10px;border-radius:980px;background:var(--bg);
+         border:1px solid var(--border);font-size:13px}
+  .banner{display:none;background:#fff4e5;color:#7a4a00;border:1px solid #ffd9a0;
+          border-radius:var(--radius);padding:14px 18px;margin-bottom:16px;
+          font-size:15px;line-height:1.55}
+  @media (prefers-color-scheme: dark){
+    .banner{background:#3a2c14;color:#ffd9a0;border-color:#6b5320}
+  }
+  .card.highlight{border:2px solid var(--orange)}
+  /* Điện thoại: nút to dễ giữ bằng ngón tay, chữ nhập 16px chống iOS tự zoom */
+  @media (max-width:760px){
+    .wrap{padding:14px 12px 40px}
+    h1{font-size:22px}
+    .boot{width:190px;height:190px;font-size:20px}
+    input[type=text],input[type=password]{font-size:16px;padding:13px 14px}
+    button{padding:13px 20px;font-size:16px;touch-action:manipulation}
+    .pad{grid-template-columns:repeat(3,76px)}
+    .pad button{padding:18px 0}
+    .body{width:min(230px,72vw)}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Mô phỏng phần cứng robot mini</h1>
+  <p class="sub">Test toàn bộ luồng như robot thật — giữ BOOT nói, server trả lời, bộ não học, mất mạng xếp hàng — mà không cần bo ESP32.</p>
+  <div class="banner" id="phoneBanner"></div>
+
+  <div class="grid">
+    <div>
+      <div class="card robot">
+        <div>
+          <div class="antenna"></div>
+          <div class="body">
+            <div class="leds"><span class="pwr"></span><span class="wifi" id="wifiIcon">Wi-Fi: bật</span></div>
+            <div class="face"><div class="eye on" id="eyeL"></div><div class="eye on" id="eyeR"></div></div>
+            <div class="mouth" id="mouth"></div>
+          </div>
+        </div>
+        <div class="wheels"><div class="wheel" id="wheelL"></div><div class="wheel" id="wheelR"></div></div>
+        <div class="state" id="stateText">Sẵn sàng</div>
+        <button class="boot" id="bootBtn">GIỮ ĐỂ NÓI<br><small>(BOOT / phím Space)</small></button>
+        <div class="row">
+          <button class="secondary" id="rstBtn">Nút RST</button>
+          <label class="switch" style="margin:0"><input type="checkbox" id="wifiToggle" checked> Wi-Fi</label>
+        </div>
+        <p class="hint" id="queueInfo">Hàng đợi mất mạng: trống</p>
+      </div>
+
+      <div class="card">
+        <h2>Motor (module đang tắt trên firmware thật)</h2>
+        <div class="pad">
+          <span></span><button data-motor="forward">▲</button><span></span>
+          <button data-motor="left">◀</button><button data-motor="stop">■</button><button data-motor="right">▶</button>
+          <span></span><button data-motor="back">▼</button><span></span>
+        </div>
+        <div class="speed" id="motorInfo">Bánh trái 0 · Bánh phải 0</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>Cài đặt kết nối</h2>
+        <label>Địa chỉ server robot</label>
+        <input type="text" id="serverUrl" placeholder="http://127.0.0.1:8766">
+        <label>Mã robot (device_id)</label>
+        <input type="text" id="deviceId" placeholder="vd: SIM-001">
+        <label>Token robot</label>
+        <input type="password" id="deviceToken" placeholder="token nhận khi đăng ký">
+        <label>ADMIN_KEY (chỉ giữ trong trang này, không lưu)</label>
+        <input type="password" id="adminKey" placeholder="để đăng ký robot + xem bộ não">
+        <div class="row" style="margin-top:14px">
+          <button id="registerBtn">Đăng ký robot mới</button>
+          <button class="secondary" id="pingBtn">Kiểm tra server</button>
+        </div>
+        <p class="hint">Địa chỉ server, mã robot và token được nhớ trong trình duyệt của máy này. ADMIN_KEY không lưu ở đâu, đóng trang là mất.</p>
+      </div>
+
+      <div class="card" id="textCard">
+        <h2>Nói bằng chữ (dùng trên điện thoại)</h2>
+        <label>Câu chữ (dạy bộ não qua API admin)</label>
+        <input type="text" id="textInput" placeholder="vd: Tôi tên là Richard, tôi thích cà phê">
+        <div class="row" style="margin-top:12px">
+          <button id="sendTextBtn">Gửi chữ dạy não</button>
+          <button class="secondary" id="sampleWavBtn">Gửi WAV mẫu test /talk</button>
+        </div>
+        <p class="hint">Giới hạn thật: server /talk chỉ nhận tiếng (WAV), không nhận chữ, và trình duyệt điện thoại qua HTTP mạng nhà thường chặn micro. Ô chữ này dạy bộ não qua API admin (cần ADMIN_KEY), robot đọc lại điều đã học bằng giọng trình duyệt; nút WAV mẫu gửi 1 giây tiếng bíp qua /talk và phát tiếng trả lời, kiểm chứng được đường nói + loa mà không cần micro.</p>
+      </div>
+
+      <div class="card">
+        <h2>Nâng cấp OTA</h2>
+        <div class="row">
+          <span class="badge">Bản mô phỏng: <b id="fwCurrent">2.1.0</b></span>
+          <span class="badge">Bản trên server: <b id="fwServer">chưa kiểm tra</b></span>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="secondary" id="otaBtn">Kiểm tra bản mới</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Bộ não trung tâm</h2>
+        <div class="row">
+          <button class="secondary" id="brainBtn">Xem trí nhớ đã học</button>
+          <button class="secondary" id="forgetBtn">Xóa trí nhớ</button>
+        </div>
+        <div class="brain" id="brainPanel" style="margin-top:12px">Chưa tải. Cần ADMIN_KEY + mã robot.</div>
+      </div>
+    </div>
+  </div>
+
+<!-- ===== BÀN GHÉP LINH KIỆN 3D ===== -->
+<style>
+  #bench3d{width:100%;height:520px;border-radius:14px;overflow:hidden;background:#20242b;
+           touch-action:none;position:relative}
+  @media (max-width:760px){ #bench3d{height:420px} }
+  #bench3d canvas{display:block}
+  .lib{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+  .lib button{padding:8px 14px;font-size:14px;background:var(--bg);color:var(--accent);
+              border:1px solid var(--border)}
+  .lib button.on{background:var(--accent);color:#fff}
+  #wireResult{font-size:14px;line-height:1.6;margin-top:10px}
+  #wireResult .ok{color:var(--green)} #wireResult .bad{color:var(--red)}
+  #wireResult .warn{color:var(--orange)}
+  .scorebar{height:14px;border-radius:8px;background:var(--bg);border:1px solid var(--border);
+            overflow:hidden;margin:8px 0}
+  .scorebar>div{height:100%;background:var(--green);width:0;transition:width .3s}
+  #wireList{font-size:13px;line-height:1.7;max-height:180px;overflow:auto}
+  #wireList button{padding:2px 10px;font-size:12px;margin-left:8px}
+  .pin2d{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+  .pin2d button{padding:6px 12px;font-size:13px;background:var(--bg);color:var(--text);
+                border:1px solid var(--border)}
+  .pin2d button.sel{background:var(--orange);color:#fff}
+  details summary{cursor:pointer;font-weight:600;margin:10px 0}
+</style>
+<div class="card">
+  <h2>Bàn ghép linh kiện 3D — ghép thử, nối dây, kiểm tra tự động</h2>
+  <p class="hint">Kéo nền để xoay bàn, cuộn chuột/chụm hai ngón để zoom. Kéo module để di chuyển.
+     Bấm một chân (chấm tròn) rồi bấm chân đích để nối dây. Dây đỏ = nguồn, đen = GND, màu khác = tín hiệu.
+     Nếu trình duyệt không tải được thư viện 3D, dùng mục "Nối dây 2D" bên dưới — cùng logic kiểm tra.</p>
+  <div class="lib" id="moduleLib"></div>
+  <div class="row">
+    <button id="sampleBtn">Lắp mẫu chuẩn (chồng tầng + nối đủ dây)</button>
+    <button class="secondary" id="rotateBtn">Xoay module đang chọn</button>
+    <button class="secondary" id="delModuleBtn">Xóa module đang chọn</button>
+    <button class="secondary" id="clearWiresBtn">Xóa hết dây</button>
+    <button class="secondary" id="clearBenchBtn">Dọn bàn</button>
+    <button id="runBenchBtn">Chạy thử lắp ráp</button>
+  </div>
+  <div id="bench3d" style="margin-top:12px"></div>
+  <p class="hint" id="benchHint">Chưa có module nào trên bàn. Bấm tên linh kiện ở trên để lấy ra, hoặc bấm "Lắp mẫu chuẩn".</p>
+  <div class="scorebar"><div id="scoreFill"></div></div>
+  <div id="wireResult"></div>
+  <details>
+    <summary>Danh sách dây đã nối</summary>
+    <div id="wireList">Chưa nối dây nào.</div>
+  </details>
+  <details id="pin2dBox">
+    <summary>Nối dây 2D (dự phòng khi không có 3D / màn hình nhỏ)</summary>
+    <div id="pin2d"></div>
+  </details>
+</div>
+
+  <div class="card">
+    <h2>Nhật ký sự kiện</h2>
+    <div id="log"></div>
+  </div>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try { return localStorage.getItem("robotsim." + k) || d; } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem("robotsim." + k, v); } catch(e){} }
+};
+/* Mở trang từ điện thoại (IP mạng nhà) thì server mặc định cùng máy đó,
+   không phải 127.0.0.1 của điện thoại. */
+const pageHost = location.hostname || "127.0.0.1";
+$("serverUrl").value = store.get("server", `http://${pageHost}:8766`);
+$("deviceId").value = store.get("device", "SIM-001");
+$("deviceToken").value = store.get("token", "");
+["serverUrl","deviceId","deviceToken"].forEach(id =>
+  $(id).addEventListener("change", () => {
+    store.set("server", $("serverUrl").value.trim());
+    store.set("device", $("deviceId").value.trim());
+    store.set("token", $("deviceToken").value.trim());
+  }));
+
+function log(msg){
+  const el = $("log"), t = new Date().toLocaleTimeString("vi-VN");
+  el.textContent += `[${t}] ${msg}\n`;
+  el.scrollTop = el.scrollHeight;
+}
+
+/* ---------- Trạng thái mắt LED + bíp như firmware ---------- */
+let audioCtx = null;
+function ctx(){ if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); return audioCtx; }
+function beep(freq, ms){
+  try{
+    const c = ctx(), o = c.createOscillator(), g = c.createGain();
+    o.frequency.value = freq; g.gain.value = 0.12;
+    o.connect(g); g.connect(c.destination);
+    o.start(); o.stop(c.currentTime + ms/1000);
+  }catch(e){}
+}
+const STATES = {
+  ready:   ["on",     "Sẵn sàng — giữ BOOT để nói"],
+  listen:  ["listen", "Đang nghe… thả nút để gửi"],
+  think:   ["think",  "Đang nghĩ (chờ server)…"],
+  talk:    ["talk",   "Đang nói"],
+  offline: ["off",    "Mất mạng — ghi âm xếp hàng, có mạng tự gửi"],
+  error:   ["off",    "Lỗi — xem nhật ký bên dưới"]
+};
+function setState(name){
+  const [cls, text] = STATES[name];
+  $("eyeL").className = "eye " + cls;
+  $("eyeR").className = "eye " + cls;
+  $("mouth").className = "mouth" + (name === "talk" ? " talk" : "");
+  $("stateText").textContent = text;
+}
+
+/* ---------- Gọi API qua proxy local (đúng giao thức robot thật) ---------- */
+async function api(path, opts = {}){
+  const headers = Object.assign({"X-Target-Server": $("serverUrl").value.trim().replace(/\/$/,"")},
+                                opts.headers || {});
+  const resp = await fetch("/proxy" + path, Object.assign({}, opts, {headers}));
+  return resp;
+}
+function deviceHeaders(){
+  return {"X-Device-Id": $("deviceId").value.trim(),
+          "X-Device-Token": $("deviceToken").value.trim()};
+}
+function adminHeaders(){ return {"X-Admin-Key": $("adminKey").value.trim(),
+                                 "Content-Type": "application/json"}; }
+
+/* ---------- WAV 16kHz mono 16-bit như firmware ---------- */
+function encodeWav(samples, sampleRate){
+  const buf = new ArrayBuffer(44 + samples.length * 2), v = new DataView(buf);
+  const wstr = (off, s) => { for(let i=0;i<s.length;i++) v.setUint8(off+i, s.charCodeAt(i)); };
+  wstr(0,"RIFF"); v.setUint32(4, 36 + samples.length*2, true); wstr(8,"WAVEfmt ");
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,sampleRate,true); v.setUint32(28,sampleRate*2,true);
+  v.setUint16(32,2,true); v.setUint16(34,16,true); wstr(36,"data");
+  v.setUint32(40, samples.length*2, true);
+  samples.forEach((s,i) => v.setInt16(44 + i*2, Math.max(-1,Math.min(1,s)) * 32767, true));
+  return new Blob([buf], {type:"audio/wav"});
+}
+function downsample(input, inRate, outRate){
+  if(inRate === outRate) return input;
+  const ratio = inRate / outRate, out = new Float32Array(Math.floor(input.length / ratio));
+  for(let i=0;i<out.length;i++) out[i] = input[Math.floor(i*ratio)];
+  return out;
+}
+function sampleWav(){
+  const rate = 16000, s = new Float32Array(rate);
+  for(let i=0;i<rate;i++) s[i] = Math.sin(2*Math.PI*880*i/rate) * 0.4;
+  return encodeWav(s, rate);
+}
+
+/* ---------- Gửi /talk, phát trả lời, hàng đợi mất mạng ---------- */
+const queue = [];   // firmware thật giữ tối đa 1 câu; mô phỏng giữ tối đa 5 để dễ test
+function queueInfo(){
+  $("queueInfo").textContent = queue.length
+    ? `Hàng đợi mất mạng: ${queue.length} câu chờ gửi` : "Hàng đợi mất mạng: trống";
+}
+async function playWav(blob){
+  setState("talk");
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(url);
+  await new Promise(res => { audio.onended = res; audio.onerror = res; audio.play().catch(res); });
+  URL.revokeObjectURL(url);
+  setState($("wifiToggle").checked ? "ready" : "offline");
+}
+async function sendTalk(wavBlob, label){
+  if(!$("wifiToggle").checked){
+    if(queue.length >= 5){ log("Hàng đợi đầy (5 câu), bỏ câu này."); beep(300,250); return; }
+    queue.push(wavBlob); queueInfo();
+    log(`Mất mạng: đã xếp hàng ${label} (${wavBlob.size} byte). Bật Wi-Fi sẽ tự gửi.`);
+    beep(600,150); setState("offline"); return;
+  }
+  if(!$("deviceToken").value.trim()){
+    log("Chưa có token robot. Nhập ADMIN_KEY rồi bấm 'Đăng ký robot mới', hoặc dán token đã có.");
+    beep(300,250); setState("error"); return;
+  }
+  setState("think");
+  log(`Gửi /talk ${label} (${wavBlob.size} byte) với mã ${$("deviceId").value.trim()}…`);
+  try{
+    const resp = await api("/talk", {method:"POST",
+      headers: Object.assign(deviceHeaders(), {"Content-Type":"audio/wav"}), body: wavBlob});
+    if(!resp.ok){
+      const txt = await resp.text();
+      log(`Server từ chối (${resp.status}): ${txt.slice(0,200)}`);
+      beep(300,300); setState("error"); return;
+    }
+    const reply = await resp.blob();
+    log(`Nhận trả lời ${reply.size} byte, đang phát qua loa mô phỏng.`);
+    beep(1000,120);
+    await playWav(reply);
+  }catch(e){
+    log("Không gọi được server: " + e.message + " — kiểm tra server đã chạy chưa (python run.py).");
+    beep(300,300); setState("error");
+  }
+}
+async function flushQueue(){
+  while(queue.length && $("wifiToggle").checked){
+    log("Có mạng lại: gửi câu đang xếp hàng…");
+    const wav = queue.shift(); queueInfo();
+    await sendTalk(wav, "câu xếp hàng");
+  }
+}
+
+/* ---------- Micro máy tính: giữ BOOT ghi, thả gửi ---------- */
+let micStream = null, micNode = null, micChunks = [], micRate = 48000, recording = false;
+async function startRecord(){
+  if(recording) return;
+  if(!micAllowed){
+    beep(300,300); setState("error");
+    switchToTextMode("Trình duyệt chặn micro ở địa chỉ HTTP mạng nhà (micro cần HTTPS hoặc localhost).");
+    return;
+  }
+  try{
+    if(!micStream) micStream = await navigator.mediaDevices.getUserMedia({audio:true});
+  }catch(e){
+    beep(300,300); setState("error");
+    switchToTextMode("Không dùng được micro (" + e.name + "). Kiểm tra quyền micro trong trình duyệt.");
+    return;
+  }
+  const c = ctx(); await c.resume();
+  micRate = c.sampleRate; micChunks = [];
+  const src = c.createMediaStreamSource(micStream);
+  micNode = c.createScriptProcessor(4096, 1, 1);
+  micNode.onaudioprocess = e => { if(recording) micChunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+  src.connect(micNode); micNode.connect(c.destination);
+  recording = true; setState("listen"); beep(1400,120);
+  log("Đang ghi âm từ micro máy tính…");
+}
+async function stopRecord(){
+  if(!recording) return;
+  recording = false;
+  if(micNode){ micNode.disconnect(); micNode = null; }
+  const total = micChunks.reduce((a,c) => a + c.length, 0);
+  if(total < micRate * 0.3){ log("Câu quá ngắn (<0,3 giây), bỏ qua."); setState("ready"); return; }
+  const merged = new Float32Array(total); let off = 0;
+  micChunks.forEach(c => { merged.set(c, off); off += c.length; });
+  const wav = encodeWav(downsample(merged, micRate, 16000), 16000);
+  log(`Ghi xong ${(total/micRate).toFixed(1)} giây, WAV 16kHz ${wav.size} byte.`);
+  await sendTalk(wav, "ghi âm micro");
+}
+const boot = $("bootBtn");
+boot.addEventListener("pointerdown", e => { e.preventDefault(); boot.classList.add("holding"); startRecord(); });
+["pointerup","pointerleave","pointercancel"].forEach(ev =>
+  boot.addEventListener(ev, () => { boot.classList.remove("holding"); stopRecord(); }));
+document.addEventListener("keydown", e => {
+  if(e.code === "Space" && !e.repeat && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)){
+    e.preventDefault(); boot.classList.add("holding"); startRecord();
+  }
+});
+document.addEventListener("keyup", e => {
+  if(e.code === "Space"){ boot.classList.remove("holding"); stopRecord(); }
+});
+
+/* ---------- RST + Wi-Fi mô phỏng ---------- */
+$("rstBtn").addEventListener("click", () => {
+  log("RST: robot mô phỏng khởi động lại, mắt LED sáng, bíp sẵn sàng.");
+  setState($("wifiToggle").checked ? "ready" : "offline"); beep(1000,150);
+});
+$("wifiToggle").addEventListener("change", async e => {
+  $("wifiIcon").textContent = "Wi-Fi: " + (e.target.checked ? "bật" : "tắt (mất mạng)");
+  log(e.target.checked ? "Wi-Fi bật lại." : "Wi-Fi tắt — vào chế độ mất mạng dự phòng.");
+  setState(e.target.checked ? "ready" : "offline");
+  if(e.target.checked) await flushQueue();
+});
+
+/* ---------- Motor mô phỏng ---------- */
+let wheelAngle = {L:0, R:0}, wheelSpeed = {L:0, R:0};
+const MOTOR = {forward:[120,120], back:[-120,-120], left:[-90,90], right:[90,-90], stop:[0,0]};
+document.querySelectorAll("[data-motor]").forEach(btn =>
+  btn.addEventListener("click", () => {
+    const [l, r] = MOTOR[btn.dataset.motor];
+    wheelSpeed = {L:l, R:r};
+    $("motorInfo").textContent = `Bánh trái ${l} · Bánh phải ${r} (độ/giây mô phỏng)`;
+    log(`Motor: ${btn.dataset.motor} — trái ${l}, phải ${r}.`);
+  }));
+setInterval(() => {
+  wheelAngle.L = (wheelAngle.L + wheelSpeed.L / 20) % 360;
+  wheelAngle.R = (wheelAngle.R + wheelSpeed.R / 20) % 360;
+  $("wheelL").style.transform = `rotate(${wheelAngle.L}deg)`;
+  $("wheelR").style.transform = `rotate(${wheelAngle.R}deg)`;
+}, 50);
+
+/* ---------- Cài đặt: đăng ký, kiểm tra server ---------- */
+$("registerBtn").addEventListener("click", async () => {
+  if(!$("adminKey").value.trim()){ log("Nhập ADMIN_KEY trước khi đăng ký robot."); return; }
+  try{
+    const resp = await api("/admin/devices", {method:"POST", headers: adminHeaders(),
+      body: JSON.stringify({name:"Robot mo phong", device_id:$("deviceId").value.trim()})});
+    const data = await resp.json();
+    if(!resp.ok){ log(`Đăng ký lỗi (${resp.status}): ${JSON.stringify(data)}`); beep(300,300); return; }
+    $("deviceId").value = data.device_id;
+    $("deviceToken").value = data.token;
+    store.set("device", data.device_id); store.set("token", data.token);
+    log(`Đã đăng ký robot ${data.device_id}, token đã điền tự động (server chỉ lưu mã băm).`);
+    beep(1000,150);
+  }catch(e){ log("Đăng ký lỗi: " + e.message); }
+});
+$("pingBtn").addEventListener("click", async () => {
+  try{
+    const resp = await api("/");
+    log("Server trả lời: " + (await resp.text()).slice(0,200));
+  }catch(e){ log("Không nối được server: " + e.message); }
+});
+
+/* ---------- Chữ dạy não + WAV mẫu ---------- */
+$("sendTextBtn").addEventListener("click", async () => {
+  const text = $("textInput").value.trim();
+  if(!text){ log("Nhập câu chữ trước."); return; }
+  if(!$("adminKey").value.trim()){ log("Dạy não bằng chữ cần ADMIN_KEY."); return; }
+  try{
+    const resp = await api(`/admin/brain/${encodeURIComponent($("deviceId").value.trim())}/learn`,
+      {method:"POST", headers: adminHeaders(), body: JSON.stringify({text})});
+    const data = await resp.json();
+    if(!resp.ok){ log(`Dạy não lỗi (${resp.status}): ${JSON.stringify(data)}`); return; }
+    log("Não đã học: " + (data.learned.length ? JSON.stringify(data.learned) : "(chưa bắt được thông tin mới)"));
+    renderBrain(data.memory);
+    /* Robot đọc lại điều đã học bằng giọng trình duyệt (nghe được trên điện thoại).
+       Đây là giọng của trình duyệt, không phải tiếng trả lời từ server /talk. */
+    const learnedText = data.learned.length
+      ? "Em đã nhớ: " + data.learned.map(x => typeof x === "string" ? x : JSON.stringify(x)).join(", ")
+      : "Em chưa bắt được thông tin mới trong câu này.";
+    if(window.speechSynthesis){
+      setState("talk");
+      const u = new SpeechSynthesisUtterance(learnedText);
+      u.lang = "vi-VN";
+      u.onend = u.onerror = () => setState($("wifiToggle").checked ? "ready" : "offline");
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    }
+  }catch(e){ log("Dạy não lỗi: " + e.message); }
+});
+$("sampleWavBtn").addEventListener("click", () => sendTalk(sampleWav(), "WAV mẫu 1 giây"));
+
+/* ---------- OTA ---------- */
+$("otaBtn").addEventListener("click", async () => {
+  try{
+    const resp = await api("/firmware/version");
+    if(!resp.ok){ $("fwServer").textContent = "chưa phát hành"; log("Server chưa phát hành firmware (404)."); return; }
+    const ver = (await resp.text()).trim();
+    $("fwServer").textContent = ver;
+    const sha = resp.headers.get("X-Firmware-Sha256");
+    log(`OTA: bản mô phỏng ${$("fwCurrent").textContent}, bản trên server ${ver}` +
+        (sha ? `, SHA-256 ${sha.slice(0,16)}…` : "") +
+        (ver !== $("fwCurrent").textContent ? " — có bản mới, robot thật sẽ tự cập nhật." : " — đã mới nhất."));
+  }catch(e){ log("Kiểm tra OTA lỗi: " + e.message); }
+});
+
+/* ---------- Bộ não ---------- */
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function renderBrain(mem){
+  if(!mem){ $("brainPanel").textContent = "Không có dữ liệu."; return; }
+  const facts = mem.facts || {};
+  const factRows = Object.keys(facts).length
+    ? Object.entries(facts).map(([k,v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join("")
+    : "<tr><td colspan='2'>Chưa học được thông tin nào.</td></tr>";
+  const hist = (mem.history || []).slice(-6).map(h =>
+    `<div>${h.role === "user" ? "Người" : "Robot"}: ${esc(h.text)}</div>`).join("");
+  const learned = (mem.brain_log || []).slice(0,6).map(l =>
+    `<div>${esc(l.at || "")} — ${esc(l.event || "")}: ${esc(l.detail || "")}</div>`).join("");
+  $("brainPanel").innerHTML =
+    `<table>${factRows}</table>` +
+    (hist ? `<p><b>Lịch sử gần đây</b></p>${hist}` : "") +
+    (learned ? `<p><b>Nhật ký học</b></p>${learned}` : "");
+}
+$("brainBtn").addEventListener("click", async () => {
+  if(!$("adminKey").value.trim()){ log("Xem bộ não cần ADMIN_KEY."); return; }
+  try{
+    const resp = await api(`/admin/brain/${encodeURIComponent($("deviceId").value.trim())}`,
+      {headers: adminHeaders()});
+    const data = await resp.json();
+    if(!resp.ok){ log(`Xem não lỗi (${resp.status}): ${JSON.stringify(data)}`); return; }
+    renderBrain(data); log("Đã tải trí nhớ bộ não.");
+  }catch(e){ log("Xem não lỗi: " + e.message); }
+});
+$("forgetBtn").addEventListener("click", async () => {
+  if(!$("adminKey").value.trim()){ log("Xóa trí nhớ cần ADMIN_KEY."); return; }
+  try{
+    const resp = await api(`/admin/brain/${encodeURIComponent($("deviceId").value.trim())}`,
+      {method:"DELETE", headers: adminHeaders()});
+    log(resp.ok ? "Đã xóa sạch trí nhớ robot này." : `Xóa lỗi (${resp.status}).`);
+    if(resp.ok) renderBrain({facts:{}, history:[]});
+  }catch(e){ log("Xóa trí nhớ lỗi: " + e.message); }
+});
+
+/* ---------- Điện thoại qua HTTP mạng nhà: micro thường bị chặn ---------- */
+const micAllowed = window.isSecureContext && !!(navigator.mediaDevices &&
+                     navigator.mediaDevices.getUserMedia);
+function switchToTextMode(reason){
+  $("textCard").classList.add("highlight");
+  log(reason + " Đã chuyển sang chế độ Nói bằng chữ ở thẻ viền cam.");
+  $("textCard").scrollIntoView({behavior:"smooth", block:"center"});
+  setTimeout(() => $("textInput").focus(), 450);
+}
+if(!micAllowed){
+  const b = $("phoneBanner");
+  b.style.display = "block";
+  b.innerHTML = "<b>Đang mở qua mạng nhà (HTTP):</b> trình duyệt điện thoại thường " +
+    "chặn micro ở địa chỉ này. Dùng <b>Nói bằng chữ</b> ở thẻ viền cam; nghe trả lời, " +
+    "motor, mất mạng, OTA và bộ não vẫn dùng đủ. Muốn nói bằng micro trên điện thoại " +
+    "cần mở qua HTTPS (server có chứng chỉ hoặc tunnel).";
+  $("textCard").classList.add("highlight");
+}
+
+setState("ready"); queueInfo();
+log("Mô phỏng sẵn sàng. Chạy server robot (python run.py), nhập ADMIN_KEY, đăng ký robot, rồi giữ BOOT nói thử." +
+    (micAllowed ? "" : " Micro bị chặn ở địa chỉ này — dùng Nói bằng chữ."));
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+/* ================================================================
+   BÀN GHÉP LINH KIỆN 3D — thư viện module, nối dây, kiểm tra đấu dây
+   Logic kiểm tra (giữa LOGIC-START/END) không phụ thuộc DOM/3D,
+   test được bằng node. Sơ đồ chuẩn theo KIEN_TRUC_MODULE.md.
+   ================================================================ */
+/*LOGIC-START*/
+const CATALOG = {
+  esp32:  {name:"Bo ESP32-S3 N16R8", color:0x1c1c1e, size:[5.8,0.35,2.8],
+           pins:["3V3","5Vin","GND","GPIO4","GPIO5","GPIO6","GPIO7","GPIO15","GPIO16",
+                 "GPIO18","GPIO21","GPIO12","GPIO13","GPIO14","GPIO17","GPIO10","GPIO11"]},
+  mic:    {name:"Micro INMP441", color:0x222222, size:[1.6,0.3,1.6], round:true,
+           pins:["VDD","GND","WS","SCK","SD","LR"]},
+  amp:    {name:"Ampli MAX98357A", color:0x6a1b9a, size:[2.0,0.3,1.7],
+           pins:["VIN","GND","SD","DIN","BCLK","LRC","GAIN","SPK+","SPK-"]},
+  speaker:{name:"Loa 4Ω 3W", color:0x333333, size:[2.2,0.8,2.2], round:true, pins:["+","-"]},
+  ledL:   {name:"LED mắt trái + trở 220Ω", color:0xf5f5f7, size:[0.7,0.7,0.7], pins:["SIG","GND"]},
+  ledR:   {name:"LED mắt phải + trở 220Ω", color:0xf5f5f7, size:[0.7,0.7,0.7], pins:["SIG","GND"]},
+  btnTalk:{name:"Nút nói (GPIO10)", color:0x0071e3, size:[0.9,0.5,0.9], pins:["SIG","GND"]},
+  btnFunc:{name:"Nút chức năng (GPIO11)", color:0x34c759, size:[0.9,0.5,0.9], pins:["SIG","GND"]},
+  drv:    {name:"Driver DRV8833", color:0x1565c0, size:[2.2,0.3,1.8],
+           pins:["AIN1","AIN2","BIN1","BIN2","VM","GND","AO1","AO2","BO1","BO2"]},
+  motorL: {name:"Motor N20 trái + bánh", color:0x8e8e93, size:[2.4,1.1,1.1], pins:["M+","M-"]},
+  motorR: {name:"Motor N20 phải + bánh", color:0x8e8e93, size:[2.4,1.1,1.1], pins:["M+","M-"]},
+  caster: {name:"Bánh caster", color:0x48484a, size:[1.0,0.9,1.0], round:true, pins:[]},
+  battery:{name:"Pin LiPo 3.7V", color:0xff9500, size:[3.4,0.7,5.0], pins:["+","-"]},
+  tp4056: {name:"Mạch sạc TP4056", color:0x2e7d32, size:[2.6,0.3,1.7],
+           pins:["B+","B-","OUT+","OUT-"]},
+  boost:  {name:"Boost MT3608 5V", color:0x2e7d32, size:[3.6,0.4,1.7],
+           pins:["IN+","IN-","OUT+","OUT-"]},
+  sw:     {name:"Công tắc nguồn", color:0xff3b30, size:[1.2,0.6,0.8], pins:["IN","OUT"]},
+  shell:  {name:"Vỏ hộp đen", color:0x111113, size:[7.0,5.5,4.5], shell:true, pins:[]},
+  spring: {name:"Lò xo đồng trang trí", color:0xb87333, size:[0.8,2.6,0.8], spring:true, pins:[]}
+};
+/* Nhãn điện áp của chân để bắt lỗi nguy hiểm */
+function pinTag(type, pin){
+  if(type==="esp32"){
+    if(pin==="3V3") return "3V3";
+    if(pin==="5Vin") return "5V";
+    if(pin==="GND") return "GND";
+    return "GPIO";
+  }
+  if(type==="boost" && pin==="OUT+") return "5V";
+  if(type==="battery" && pin==="+") return "BAT+";
+  if(type==="battery" && pin==="-") return "BAT-";
+  if(pin==="GND" || pin==="OUT-" || pin==="IN-") return "GND";
+  return "SIG";
+}
+/* Sơ đồ nối chuẩn: [loạiA, chânA, loạiB, chânB, mô tả] */
+const REQUIRED = [
+  ["mic","VDD","esp32","3V3","Micro cấp 3.3V"],["mic","GND","esp32","GND","Micro GND"],
+  ["mic","LR","esp32","GND","Micro L/R xuống GND"],["mic","WS","esp32","GPIO4","Micro WS"],
+  ["mic","SCK","esp32","GPIO5","Micro SCK"],["mic","SD","esp32","GPIO6","Micro SD"],
+  ["amp","VIN","esp32","5Vin","Ampli cấp 5V"],["amp","GND","esp32","GND","Ampli GND"],
+  ["amp","SD","esp32","3V3","Ampli SD bật"],["amp","DIN","esp32","GPIO7","Ampli DIN"],
+  ["amp","BCLK","esp32","GPIO15","Ampli BCLK"],["amp","LRC","esp32","GPIO16","Ampli LRC"],
+  ["amp","SPK+","speaker","+","Loa cực +"],["amp","SPK-","speaker","-","Loa cực -"],
+  ["ledL","SIG","esp32","GPIO18","LED trái"],["ledL","GND","esp32","GND","LED trái GND"],
+  ["ledR","SIG","esp32","GPIO21","LED phải (không dùng GPIO19)"],["ledR","GND","esp32","GND","LED phải GND"],
+  ["drv","AIN1","esp32","GPIO12","DRV AIN1"],["drv","AIN2","esp32","GPIO13","DRV AIN2"],
+  ["drv","BIN1","esp32","GPIO14","DRV BIN1"],["drv","BIN2","esp32","GPIO17","DRV BIN2"],
+  ["drv","GND","esp32","GND","DRV GND chung"],
+  ["motorL","M+","drv","AO1","Motor trái +"],["motorL","M-","drv","AO2","Motor trái -"],
+  ["motorR","M+","drv","BO1","Motor phải +"],["motorR","M-","drv","BO2","Motor phải -"],
+  ["btnTalk","SIG","esp32","GPIO10","Nút nói"],["btnTalk","GND","esp32","GND","Nút nói GND"],
+  ["btnFunc","SIG","esp32","GPIO11","Nút chức năng"],["btnFunc","GND","esp32","GND","Nút chức năng GND"],
+  ["battery","+","tp4056","B+","Pin vào sạc +"],["battery","-","tp4056","B-","Pin vào sạc -"],
+  ["tp4056","OUT+","sw","IN","Sạc ra công tắc"],["tp4056","OUT-","esp32","GND","Sạc OUT- GND chung"],
+  ["sw","OUT","boost","IN+","Công tắc vào boost"],["battery","-","boost","IN-","Pin - vào boost"],
+  ["boost","OUT+","esp32","5Vin","Boost 5V nuôi bo"],["boost","OUT-","esp32","GND","Boost GND"],
+  ["sw","OUT","drv","VM","Nguồn motor qua công tắc"]
+];
+/* instances: [{id,type}]  wires: [{a:{inst,pin}, b:{inst,pin}}] */
+function checkWiring(instances, wires){
+  const byId = {}; instances.forEach(i => byId[i.id] = i);
+  const firstOfType = t => instances.find(i => i.type === t);
+  const key = (inst,pin) => inst + "." + pin;
+  const wireSet = new Set();
+  wires.forEach(w => {
+    wireSet.add(key(w.a.inst,w.a.pin) + "|" + key(w.b.inst,w.b.pin));
+    wireSet.add(key(w.b.inst,w.b.pin) + "|" + key(w.a.inst,w.a.pin));
+  });
+  const done = [], missing = [], dangers = [], warnings = [];
+  REQUIRED.forEach(([ta,pa,tb,pb,label]) => {
+    const ia = firstOfType(ta), ib = firstOfType(tb);
+    if(ia && ib && wireSet.has(key(ia.id,pa) + "|" + key(ib.id,pb))) done.push(label);
+    else missing.push(label + (ia && ib ? "" : " (chưa có module trên bàn)"));
+  });
+  wires.forEach(w => {
+    const A = byId[w.a.inst], B = byId[w.b.inst];
+    if(!A || !B) return;
+    const tagA = pinTag(A.type, w.a.pin), tagB = pinTag(B.type, w.b.pin);
+    const nameA = CATALOG[A.type].name + " " + w.a.pin;
+    const nameB = CATALOG[B.type].name + " " + w.b.pin;
+    const isMicVdd = (A.type==="mic"&&w.a.pin==="VDD") || (B.type==="mic"&&w.b.pin==="VDD");
+    if(isMicVdd && (tagA==="5V" || tagB==="5V" || tagA==="BAT+" || tagB==="BAT+"))
+      dangers.push("NGUY HIỂM: cấp 5V/pin thẳng vào micro INMP441 (" + nameA + " — " + nameB +
+                   "). Micro chỉ chịu 3.3V, cháy ngay.");
+    const isSpeaker = A.type==="speaker" || B.type==="speaker";
+    if(isSpeaker && (tagA==="GPIO" || tagB==="GPIO"))
+      dangers.push("NGUY HIỂM: loa nối vào chân GPIO (" + nameA + " — " + nameB +
+                   "). Loa chỉ nối SPK+/SPK- của ampli.");
+    if((tagA==="BAT+"&&tagB==="GND") || (tagB==="BAT+"&&tagA==="GND") ||
+       (tagA==="BAT-"&&(tagB==="5V"||tagB==="3V3")) || (tagB==="BAT-"&&(tagA==="5V"||tagA==="3V3")))
+      dangers.push("NGUY HIỂM: ngược nguồn pin (" + nameA + " — " + nameB + "). Kiểm tra cực + / -.");
+    if((tagA==="3V3"&&tagB==="GND") || (tagB==="3V3"&&tagA==="GND") ||
+       (tagA==="5V"&&tagB==="GND") || (tagB==="5V"&&tagA==="GND"))
+      dangers.push("NGUY HIỂM: chập nguồn (" + nameA + " — " + nameB + ").");
+    const isAmpVin = (A.type==="amp"&&w.a.pin==="VIN") || (B.type==="amp"&&w.b.pin==="VIN");
+    if(isAmpVin && (tagA==="3V3" || tagB==="3V3"))
+      warnings.push("Ampli VIN đang ăn 3.3V: loa sẽ rất nhỏ. Chuẩn là 5Vin (5V).");
+    if(isMicVdd && (tagA==="GPIO" || tagB==="GPIO"))
+      warnings.push("Micro VDD nối vào GPIO: không cấp nguồn được. Chuẩn là chân 3V3.");
+  });
+  const percent = Math.round(done.length / REQUIRED.length * 100);
+  const subset = labels => labels.every(l => done.includes(l));
+  return {done, missing, dangers, warnings, percent,
+          voiceReady: subset(["Micro cấp 3.3V","Micro GND","Micro WS","Micro SCK","Micro SD",
+                              "Ampli cấp 5V","Ampli GND","Ampli DIN","Ampli BCLK","Ampli LRC",
+                              "Loa cực +","Loa cực -"]),
+          ledReady: subset(["LED trái","LED trái GND","LED phải (không dùng GPIO19)","LED phải GND"]),
+          motorReady: subset(["DRV AIN1","DRV AIN2","DRV BIN1","DRV BIN2",
+                              "Motor trái +","Motor trái -","Motor phải +","Motor phải -"])};
+}
+/*LOGIC-END*/
+
+/* ---------- Trạng thái bàn ghép ---------- */
+const bench = {instances:[], wires:[], seq:0, selected:null, pendingPin:null};
+const benchEl = document.getElementById("bench3d");
+const has3D = typeof THREE !== "undefined";
+if(!has3D){
+  benchEl.innerHTML = "<p style='color:#fff;padding:20px'>Không tải được thư viện 3D " +
+    "(mạng chặn CDN). Dùng mục <b>Nối dây 2D</b> bên dưới — ghép và kiểm tra dây vẫn đủ.</p>";
+  document.getElementById("pin2dBox").open = true;
+}
+function benchLog(m){ if(typeof log === "function") log("[Bàn ghép] " + m); }
+function instName(inst){ return CATALOG[inst.type].name; }
+function addModule(type, x, z, y){
+  if(bench.instances.some(i => i.type === type)){
+    benchLog(CATALOG[type].name + " đã có trên bàn."); selectModule(bench.instances.find(i=>i.type===type).id);
+    return null;
+  }
+  const n = bench.instances.length;
+  const inst = {id:"m" + (++bench.seq), type,
+                x: x !== undefined ? x : (n % 5 - 2) * 3.4,
+                z: z !== undefined ? z : Math.floor(n / 5) * 3.2 - 2,
+                y: y || 0, rot:0};
+  bench.instances.push(inst);
+  buildMesh(inst); refreshBench();
+  benchLog("Lấy ra bàn: " + instName(inst));
+  return inst;
+}
+function removeModule(id){
+  bench.instances = bench.instances.filter(i => i.id !== id);
+  bench.wires = bench.wires.filter(w => w.a.inst !== id && w.b.inst !== id);
+  if(bench.selected === id) bench.selected = null;
+  rebuildScene(); refreshBench();
+}
+function selectModule(id){ bench.selected = id; highlightSelection(); refreshLib(); }
+function clickPin(instId, pin){
+  if(!bench.pendingPin){
+    bench.pendingPin = {inst:instId, pin};
+    benchLog("Chọn chân " + pin + " — bấm chân đích để nối dây.");
+    refreshPin2D(); return;
+  }
+  const a = bench.pendingPin, b = {inst:instId, pin};
+  bench.pendingPin = null;
+  if(a.inst === b.inst && a.pin === b.pin){ refreshPin2D(); return; }
+  const dup = bench.wires.some(w =>
+    (w.a.inst===a.inst&&w.a.pin===a.pin&&w.b.inst===b.inst&&w.b.pin===b.pin) ||
+    (w.a.inst===b.inst&&w.a.pin===b.pin&&w.b.inst===a.inst&&w.b.pin===a.pin));
+  if(dup){ benchLog("Dây này đã nối rồi."); refreshPin2D(); return; }
+  bench.wires.push({a, b});
+  const ia = bench.instances.find(i=>i.id===a.inst), ib = bench.instances.find(i=>i.id===b.inst);
+  benchLog("Nối " + instName(ia) + " " + a.pin + " — " + instName(ib) + " " + b.pin);
+  rebuildWires(); refreshBench();
+}
+function wireColor(w){
+  const ia = bench.instances.find(i=>i.id===w.a.inst), ib = bench.instances.find(i=>i.id===w.b.inst);
+  const ta = pinTag(ia.type, w.a.pin), tb = pinTag(ib.type, w.b.pin);
+  if(ta==="GND"||tb==="GND"||ta==="BAT-"||tb==="BAT-") return 0x222222;
+  if(["5V","3V3","BAT+"].includes(ta) || ["5V","3V3","BAT+"].includes(tb)) return 0xff3b30;
+  return [0xff9500,0x34c759,0x0071e3,0xaf52de,0xff2d55,0x64d2ff][
+    (w.a.pin.length + w.b.pin.length) % 6];
+}
+function refreshBench(){
+  const r = checkWiring(bench.instances, bench.wires);
+  document.getElementById("scoreFill").style.width = r.percent + "%";
+  document.getElementById("scoreFill").style.background =
+    r.dangers.length ? "var(--red)" : (r.percent === 100 ? "var(--green)" : "var(--orange)");
+  let html = "<b>Hoàn thành đấu dây: " + r.percent + "%</b> (" + r.done.length + "/" +
+             REQUIRED.length + " dây chuẩn) · " +
+             (r.voiceReady ? "<span class='ok'>Micro+loa sẵn sàng nói</span>" : "Micro/loa chưa đủ dây") +
+             " · " + (r.ledReady ? "<span class='ok'>LED mắt sẵn sàng</span>" : "LED chưa đủ") +
+             " · " + (r.motorReady ? "<span class='ok'>Motor sẵn sàng</span>" : "Motor chưa đủ");
+  r.dangers.forEach(d => html += "<div class='bad'>⚠ " + d + "</div>");
+  r.warnings.forEach(w => html += "<div class='warn'>Lưu ý: " + w + "</div>");
+  if(r.missing.length && bench.instances.length)
+    html += "<div>Thiếu: " + r.missing.slice(0,8).join("; ") +
+            (r.missing.length > 8 ? " … (còn " + (r.missing.length-8) + " mục)" : "") + "</div>";
+  if(r.percent === 100 && !r.dangers.length)
+    html += "<div class='ok'><b>Đấu đúng toàn bộ sơ đồ chuẩn. Bấm Chạy thử lắp ráp.</b></div>";
+  document.getElementById("wireResult").innerHTML = html;
+  document.getElementById("benchHint").textContent = bench.instances.length
+    ? bench.instances.length + " module trên bàn, " + bench.wires.length +
+      " dây đã nối. Bấm chân này rồi chân kia để nối thêm."
+    : "Chưa có module nào trên bàn. Bấm tên linh kiện ở trên để lấy ra, hoặc bấm \"Lắp mẫu chuẩn\".";
+  const wl = document.getElementById("wireList");
+  wl.innerHTML = bench.wires.length ? "" : "Chưa nối dây nào.";
+  bench.wires.forEach((w, idx) => {
+    const ia = bench.instances.find(i=>i.id===w.a.inst), ib = bench.instances.find(i=>i.id===w.b.inst);
+    const div = document.createElement("div");
+    div.textContent = (idx+1) + ". " + instName(ia) + " " + w.a.pin + " — " + instName(ib) + " " + w.b.pin;
+    const btn = document.createElement("button");
+    btn.textContent = "Tháo"; btn.className = "secondary";
+    btn.onclick = () => { bench.wires.splice(idx,1); rebuildWires(); refreshBench(); };
+    div.appendChild(btn); wl.appendChild(div);
+  });
+  refreshLib(); refreshPin2D();
+  return r;
+}
+function refreshLib(){
+  document.querySelectorAll("#moduleLib button").forEach(b =>
+    b.classList.toggle("on", bench.instances.some(i => i.type === b.dataset.type)));
+}
+function refreshPin2D(){
+  const box = document.getElementById("pin2d");
+  box.innerHTML = bench.instances.length ? "" :
+    "<p class='hint'>Lấy module ra bàn trước, chân nối sẽ hiện ở đây.</p>";
+  bench.instances.forEach(inst => {
+    const title = document.createElement("div");
+    title.innerHTML = "<b>" + instName(inst) + "</b>";
+    box.appendChild(title);
+    const row = document.createElement("div"); row.className = "pin2d";
+    CATALOG[inst.type].pins.forEach(pin => {
+      const b = document.createElement("button");
+      b.textContent = pin;
+      if(bench.pendingPin && bench.pendingPin.inst === inst.id && bench.pendingPin.pin === pin)
+        b.className = "sel";
+      b.onclick = () => clickPin(inst.id, pin);
+      row.appendChild(b);
+    });
+    if(!CATALOG[inst.type].pins.length)
+      row.innerHTML = "<span class='hint'>Module cơ khí, không có chân điện.</span>";
+    box.appendChild(row);
+  });
+}
+/* Thư viện module */
+Object.keys(CATALOG).forEach(type => {
+  const b = document.createElement("button");
+  b.textContent = "+ " + CATALOG[type].name; b.dataset.type = type;
+  b.onclick = () => addModule(type);
+  document.getElementById("moduleLib").appendChild(b);
+});
+/* Lắp mẫu chuẩn: chồng tầng như robot thật + nối đủ dây chuẩn */
+document.getElementById("sampleBtn").onclick = () => {
+  bench.instances = []; bench.wires = []; bench.selected = null; bench.pendingPin = null;
+  const layout = { /* x, z, y(tầng) */
+    shell:[-7.5,0,0], spring:[-7.5,-3.4,2.8],
+    motorL:[-2.6,2.6,0.55], motorR:[2.6,2.6,0.55], caster:[0,3.4,0.45],
+    battery:[0,0.4,1.1], drv:[-3.4,-0.6,1.9], tp4056:[3.2,-1.4,1.9],
+    boost:[3.2,0.8,1.9], sw:[5.6,-0.4,1.9],
+    esp32:[0,-0.4,3.1], mic:[-3.8,-2.2,3.5], amp:[3.8,-2.2,3.5],
+    speaker:[0,-2.6,3.4], ledL:[-1.6,-3.6,3.6], ledR:[1.6,-3.6,3.6],
+    btnTalk:[-5.6,1.2,3.1], btnFunc:[5.6,1.4,3.1]
+  };
+  Object.keys(layout).forEach(t => addModule(t, layout[t][0], layout[t][1], layout[t][2]));
+  const byType = t => bench.instances.find(i => i.type === t);
+  REQUIRED.forEach(([ta,pa,tb,pb]) =>
+    bench.wires.push({a:{inst:byType(ta).id,pin:pa}, b:{inst:byType(tb).id,pin:pb}}));
+  rebuildScene();
+  const r = refreshBench();
+  benchLog("Đã lắp mẫu chuẩn chồng tầng, nối " + bench.wires.length + " dây, hoàn thành " + r.percent + "%.");
+};
+document.getElementById("clearWiresBtn").onclick = () => {
+  bench.wires = []; rebuildWires(); refreshBench(); benchLog("Đã tháo hết dây.");
+};
+document.getElementById("clearBenchBtn").onclick = () => {
+  bench.instances = []; bench.wires = []; bench.selected = null;
+  rebuildScene(); refreshBench(); benchLog("Đã dọn bàn.");
+};
+document.getElementById("delModuleBtn").onclick = () => {
+  if(bench.selected) removeModule(bench.selected);
+  else benchLog("Bấm chọn một module trên bàn trước.");
+};
+document.getElementById("rotateBtn").onclick = () => {
+  const inst = bench.instances.find(i => i.id === bench.selected);
+  if(!inst){ benchLog("Bấm chọn một module trên bàn trước."); return; }
+  inst.rot += Math.PI / 4; syncMesh(inst); rebuildWires();
+};
+/* Chạy thử: nối với luồng mô phỏng hiện có */
+let benchMotorAnim = 0;
+document.getElementById("runBenchBtn").onclick = () => {
+  const r = refreshBench();
+  if(r.dangers.length){ benchLog("Không chạy thử: còn cảnh báo nguy hiểm đấu dây."); beep(300,300); return; }
+  if(r.ledReady){ setState("ready"); benchLog("LED mắt sáng (đấu đúng GPIO18/21)."); }
+  else benchLog("LED mắt chưa sáng: đấu thiếu dây LED.");
+  if(r.voiceReady){
+    benchLog("Micro + loa đấu đủ: giữ nút BOOT ở trên để nói qua server như robot thật.");
+    beep(1000,150);
+  } else benchLog("Micro/loa chưa đủ dây nên chưa nói được. Xem mục Thiếu bên dưới bàn.");
+  if(r.motorReady){
+    benchMotorAnim = Date.now() + 3000;
+    benchLog("Motor quay thử 3 giây (bánh 3D).");
+  } else benchLog("Motor chưa quay: đấu thiếu DRV8833/motor.");
+};
+
+/* ---------- Cảnh 3D (Three.js; không có thì chỉ dùng 2D) ---------- */
+let scene, camera, renderer, raycaster, moduleGroup, wireGroup;
+let camTheta = 0.6, camPhi = 0.95, camDist = 26;
+const meshes = {};   // instId -> {group, pinMeshes:{pin:mesh}, ledMat, wheel}
+function labelSprite(text){
+  const c = document.createElement("canvas"); c.width = 512; c.height = 96;
+  const g = c.getContext("2d");
+  g.fillStyle = "rgba(0,0,0,0.65)"; g.fillRect(0,0,512,96);
+  g.fillStyle = "#fff"; g.font = "bold 40px sans-serif";
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(text, 256, 50, 500);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map:new THREE.CanvasTexture(c), transparent:true, depthTest:false}));
+  sp.scale.set(4.4, 0.82, 1);
+  return sp;
+}
+function buildMesh(inst){
+  if(!has3D) return;
+  const def = CATALOG[inst.type];
+  const group = new THREE.Group();
+  const [w,h,d] = def.size;
+  let body;
+  if(def.shell){
+    body = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),
+      new THREE.MeshStandardMaterial({color:def.color, transparent:true, opacity:0.35}));
+  } else if(def.round){
+    body = new THREE.Mesh(new THREE.CylinderGeometry(w/2, w/2, h, 28),
+      new THREE.MeshStandardMaterial({color:def.color, roughness:0.6}));
+  } else if(def.spring){
+    const pts = [];
+    for(let i=0;i<=120;i++){
+      const t = i/120, a = t * Math.PI * 14;
+      pts.push(new THREE.Vector3(Math.cos(a)*0.32, t*h - h/2, Math.sin(a)*0.32));
+    }
+    body = new THREE.Mesh(new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3(pts), 160, 0.045, 6),
+      new THREE.MeshStandardMaterial({color:def.color, metalness:0.8, roughness:0.35}));
+  } else {
+    body = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),
+      new THREE.MeshStandardMaterial({color:def.color, roughness:0.55}));
+  }
+  body.userData.instId = inst.id;
+  group.add(body);
+  const rec = {group, pinMeshes:{}, ledMat:null, wheel:null};
+  if(inst.type === "esp32"){ /* 2 cổng USB-C + nút BOOT/RST */
+    [-0.7,0.7].forEach(z => {
+      const usb = new THREE.Mesh(new THREE.BoxGeometry(0.7,0.35,0.9),
+        new THREE.MeshStandardMaterial({color:0xc0c0c8, metalness:0.9, roughness:0.3}));
+      usb.position.set(w/2+0.2, 0.1, z); usb.userData.instId = inst.id; group.add(usb);
+    });
+    [-0.5,0.5].forEach(x => {
+      const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,0.22,16),
+        new THREE.MeshStandardMaterial({color:0x48484a}));
+      btn.position.set(x, h/2+0.1, 0); btn.userData.instId = inst.id; group.add(btn);
+    });
+  }
+  if(inst.type.startsWith("led")){
+    rec.ledMat = new THREE.MeshStandardMaterial({color:0xffffff, emissive:0x000000});
+    body.material = rec.ledMat;
+  }
+  if(inst.type.startsWith("motor")){
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.85,0.85,0.4,24),
+      new THREE.MeshStandardMaterial({color:0x1c1c1e, roughness:0.9}));
+    wheel.rotation.z = Math.PI/2;
+    wheel.position.set(inst.type === "motorL" ? -1.5 : 1.5, 0, 0);
+    wheel.userData.instId = inst.id;
+    group.add(wheel); rec.wheel = wheel;
+  }
+  /* Chân nối: chấm tròn dọc mép trước */
+  def.pins.forEach((pin, i) => {
+    const pm = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 14),
+      new THREE.MeshStandardMaterial({color:0xffd60a, emissive:0x664d00}));
+    const span = Math.max(w - 0.6, 0.6);
+    pm.position.set(def.pins.length > 1 ? -span/2 + span * i/(def.pins.length-1) : 0,
+                    h/2 + 0.12, d/2 - 0.15);
+    pm.userData = {instId:inst.id, pin};
+    group.add(pm); rec.pinMeshes[pin] = pm;
+  });
+  const label = labelSprite(def.name);
+  label.position.set(0, h/2 + 0.95, 0);
+  group.add(label);
+  meshes[inst.id] = rec;
+  moduleGroup.add(group);
+  syncMesh(inst);
+}
+function syncMesh(inst){
+  const rec = meshes[inst.id]; if(!rec) return;
+  rec.group.position.set(inst.x, inst.y + CATALOG[inst.type].size[1]/2, inst.z);
+  rec.group.rotation.y = inst.rot;
+}
+function pinWorld(instId, pin){
+  const rec = meshes[instId];
+  if(!rec || !rec.pinMeshes[pin]) return null;
+  const v = new THREE.Vector3();
+  rec.pinMeshes[pin].getWorldPosition(v);
+  return v;
+}
+function rebuildWires(){
+  if(!has3D) return;
+  while(wireGroup.children.length) wireGroup.remove(wireGroup.children[0]);
+  bench.wires.forEach(w => {
+    const a = pinWorld(w.a.inst, w.a.pin), b = pinWorld(w.b.inst, w.b.pin);
+    if(!a || !b) return;
+    const mid = a.clone().add(b).multiplyScalar(0.5);
+    mid.y += Math.max(1.2, a.distanceTo(b) * 0.25);
+    const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.055, 6),
+      new THREE.MeshStandardMaterial({color:wireColor(w), roughness:0.5}));
+    wireGroup.add(tube);
+  });
+}
+function rebuildScene(){
+  if(!has3D){ refreshPin2D(); return; }
+  Object.keys(meshes).forEach(id => { moduleGroup.remove(meshes[id].group); delete meshes[id]; });
+  bench.instances.forEach(buildMesh);
+  rebuildWires(); highlightSelection();
+}
+function highlightSelection(){
+  if(!has3D) return;
+  Object.entries(meshes).forEach(([id, rec]) => {
+    rec.group.traverse(o => {
+      if(o.isMesh && o.material && o.material.emissive && !o.userData.pin)
+        o.material.emissive.setHex(id === bench.selected ? 0x333300 : 0x000000);
+    });
+  });
+}
+function updateCamera(){
+  if(!has3D) return;
+  camera.position.set(
+    camDist * Math.sin(camPhi) * Math.sin(camTheta),
+    camDist * Math.cos(camPhi),
+    camDist * Math.sin(camPhi) * Math.cos(camTheta));
+  camera.lookAt(0, 1.2, 0);
+}
+if(has3D){
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x20242b);
+  camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+  renderer = new THREE.WebGLRenderer({antialias:true});
+  benchEl.appendChild(renderer.domElement);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.85);
+  sun.position.set(10, 18, 8); scene.add(sun);
+  const benchTop = new THREE.Mesh(new THREE.BoxGeometry(24, 0.4, 16),
+    new THREE.MeshStandardMaterial({color:0x8a5a33, roughness:0.85}));
+  benchTop.position.y = -0.2; scene.add(benchTop);
+  const grid = new THREE.GridHelper(24, 24, 0x555555, 0x3a3a3c);
+  grid.position.y = 0.02; scene.add(grid);
+  moduleGroup = new THREE.Group(); scene.add(moduleGroup);
+  wireGroup = new THREE.Group(); scene.add(wireGroup);
+  raycaster = new THREE.Raycaster();
+  function resize(){
+    const w = benchEl.clientWidth, h = benchEl.clientHeight;
+    renderer.setSize(w, h); camera.aspect = w/h; camera.updateProjectionMatrix();
+  }
+  window.addEventListener("resize", resize); resize(); updateCamera();
+  /* Tương tác: chạm/kéo module, kéo nền xoay bàn, chạm chân nối dây */
+  const pointers = new Map();
+  let dragInst = null, dragMoved = false, pinchDist = 0;
+  const el = renderer.domElement;
+  function pick(e){
+    const rect = el.getBoundingClientRect();
+    const mouse = new THREE.Vector2(
+      ((e.clientX-rect.left)/rect.width)*2-1, -((e.clientY-rect.top)/rect.height)*2+1);
+    raycaster.setFromCamera(mouse, camera);
+    const hits = raycaster.intersectObjects(moduleGroup.children, true)
+      .filter(h => h.object.userData.instId);
+    return hits.length ? hits[0].object : null;
+  }
+  function groundPoint(e){
+    const rect = el.getBoundingClientRect();
+    const mouse = new THREE.Vector2(
+      ((e.clientX-rect.left)/rect.width)*2-1, -((e.clientY-rect.top)/rect.height)*2+1);
+    raycaster.setFromCamera(mouse, camera);
+    const plane = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
+    const p = new THREE.Vector3();
+    return raycaster.ray.intersectPlane(plane, p) ? p : null;
+  }
+  el.addEventListener("pointerdown", e => {
+    el.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    dragMoved = false;
+    if(pointers.size === 2){
+      const p = [...pointers.values()];
+      pinchDist = Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y);
+      dragInst = null; return;
+    }
+    const hit = pick(e);
+    if(hit && hit.userData.pin){ clickPin(hit.userData.instId, hit.userData.pin); return; }
+    if(hit){ dragInst = bench.instances.find(i => i.id === hit.userData.instId);
+             selectModule(dragInst.id); }
+  });
+  el.addEventListener("pointermove", e => {
+    if(!pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+    pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if(Math.abs(dx) + Math.abs(dy) > 2) dragMoved = true;
+    if(pointers.size === 2){
+      const p = [...pointers.values()];
+      const d = Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y);
+      if(pinchDist) camDist = Math.min(60, Math.max(10, camDist * pinchDist / d));
+      pinchDist = d; updateCamera(); return;
+    }
+    if(dragInst){
+      const p = groundPoint(e);
+      if(p){
+        dragInst.x = Math.max(-11, Math.min(11, p.x));
+        dragInst.z = Math.max(-7, Math.min(7, p.z));
+        syncMesh(dragInst); rebuildWires();
+      }
+    } else if(dragMoved){
+      camTheta -= dx * 0.008;
+      camPhi = Math.min(1.45, Math.max(0.25, camPhi - dy * 0.008));
+      updateCamera();
+    }
+  });
+  ["pointerup","pointercancel"].forEach(ev => el.addEventListener(ev, e => {
+    pointers.delete(e.pointerId); dragInst = null;
+  }));
+  el.addEventListener("wheel", e => {
+    e.preventDefault();
+    camDist = Math.min(60, Math.max(10, camDist + e.deltaY * 0.03));
+    updateCamera();
+  }, {passive:false});
+  (function animate(){
+    requestAnimationFrame(animate);
+    const r = bench.instances.length ? checkWiring(bench.instances, bench.wires) : null;
+    ["ledL","ledR"].forEach(t => {
+      const inst = bench.instances.find(i => i.type === t);
+      if(inst && meshes[inst.id] && meshes[inst.id].ledMat)
+        meshes[inst.id].ledMat.emissive.setHex(r && r.ledReady ? 0xffffff : 0x000000);
+    });
+    if(Date.now() < benchMotorAnim){
+      ["motorL","motorR"].forEach(t => {
+        const inst = bench.instances.find(i => i.type === t);
+        if(inst && meshes[inst.id] && meshes[inst.id].wheel)
+          meshes[inst.id].wheel.rotation.x += 0.25;
+      });
+    }
+    renderer.render(scene, camera);
+  })();
+}
+refreshBench();
+benchLog(has3D ? "Bàn ghép 3D sẵn sàng: bấm Lắp mẫu chuẩn hoặc lấy từng module ra ghép."
+               : "Không có 3D, dùng nối dây 2D bên dưới bàn.");
+</script>
+
+</body>
+</html>

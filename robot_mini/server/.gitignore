@@ -1,0 +1,7 @@
+.env
+devices.json
+brain.db
+firmware.bin
+firmware_version.txt
+__pycache__/
+*.pyc

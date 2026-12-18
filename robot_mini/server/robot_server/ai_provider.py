@@ -7,7 +7,6 @@ Thêm nhà cung cấp mới (OpenAI, Claude...): viết class cùng giao diện,
 đăng ký vào PROVIDERS, chọn bằng AI_PROVIDER trong .env.
 """
 import base64
-import json
 
 from . import brain, config, tts
 
@@ -34,21 +33,14 @@ class GeminiProvider:
             ]}],
         })
         raw = result["candidates"][0]["content"]["parts"][0]["text"].strip()
-        text, user_text, learned = raw, "", []
-        try:
-            data = json.loads(raw[raw.index("{"):raw.rindex("}") + 1])
-            text = str(data.get("reply", raw)).strip()
-            user_text = str(data.get("user_text", "")).strip()
-            learned = data.get("learned", []) or []
-        except (ValueError, AttributeError):
-            pass  # AI không trả JSON thì dùng nguyên văn làm câu trả lời
+        # JSON hong -> nguyen van lam cau tra loi, bo qua luot hoc (duong lui)
+        text, user_text, learned = brain.parse_ai_reply(raw)
         print(f"[AI] Robot {device_id} - tra loi: {text}")
         if user_text:
             brain.note_history(device_id, "user", user_text)
             brain.learn_from_text(device_id, user_text)   # quy tắc bổ sung
-        for item in learned:
-            if isinstance(item, dict):
-                brain.learn_fact(device_id, item.get("key", ""), item.get("value", ""))
+        # learned qua kiem tra chong memory poisoning truoc khi ghi nho
+        brain.learn_from_ai(device_id, learned)
         brain.note_history(device_id, "robot", text)
         return tts.text_to_wav(text)
 

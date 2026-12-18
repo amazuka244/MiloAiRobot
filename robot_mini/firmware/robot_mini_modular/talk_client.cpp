@@ -4,6 +4,7 @@
 #include "audio_in.h"
 #include "audio_out.h"
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 
 bool talkSendAndPlay(int samples) {
   int dataBytes = samples * 2;
@@ -29,7 +30,17 @@ bool talkSendAndPlay(int samples) {
 
   HTTPClient http;
   http.setTimeout(60000);
+#if FEATURE_HTTPS
+  WiFiClientSecure secureClient;
+  if (strlen(SERVER_ROOT_CA) > 0) secureClient.setCACert(SERVER_ROOT_CA);
+  else {
+    secureClient.setInsecure();
+    Serial.println("[CANH BAO] HTTPS chua co root CA - bo kiem chung chi, chi de test");
+  }
+  http.begin(secureClient, String("https://") + cfg.host + ":" + cfg.port + "/talk");
+#else
   http.begin(String("http://") + cfg.host + ":" + cfg.port + "/talk");
+#endif
   http.addHeader("Content-Type", "audio/wav");
   http.addHeader("X-Device-Id", deviceId());
   http.addHeader("X-Device-Token", cfg.token);

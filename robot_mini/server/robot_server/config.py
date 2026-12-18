@@ -20,6 +20,9 @@ def load_env():
               "GEMINI_MODEL", "GEMINI_TTS_MODEL", "AI_PROVIDER"):
         if os.environ.get(k):
             values[k] = os.environ[k]
+    for k in ("BIND_HOST", "TLS_CERT_FILE", "TLS_KEY_FILE"):
+        if os.environ.get(k):
+            values[k] = os.environ[k]
     return values
 
 
@@ -34,3 +37,11 @@ AI_PROVIDER = ENV.get("AI_PROVIDER", "gemini" if API_KEY else "echo")
 DEVICES_PATH = os.path.join(HERE, "devices.json")
 BRAIN_DB_PATH = os.path.join(HERE, "brain.db")
 BRAIN_RULES_PATH = os.path.join(HERE, "brain_rules.json")
+
+SERVER_VERSION = "1.1.0"
+BIND_HOST = ENV.get("BIND_HOST", "0.0.0.0")
+# HTTPS truc tiep (tuy chon): dat duong dan cert/key PEM trong .env.
+# Khong dat -> HTTP thuong (chi dung trong mang nha khi test).
+# Ban ra ngoai: bat HTTPS o day hoac dat sau reverse proxy Caddy/Nginx.
+TLS_CERT_FILE = ENV.get("TLS_CERT_FILE", "")
+TLS_KEY_FILE = ENV.get("TLS_KEY_FILE", "")

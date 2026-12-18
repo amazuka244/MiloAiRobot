@@ -92,9 +92,15 @@ Firmware có 2 cách nâng cấp không cần cắm USB:
 ## 7. Kiến trúc module + bộ não tự học + mất mạng (18/12/2026)
 
 Từ 18/12/2026 phần mềm chuyển dạng module để dễ nâng cấp/sửa chữa:
-firmware `firmware/robot_mini_modular/` (v2.1.0, mở file .ino nạp như
+firmware `firmware/robot_mini_modular/` (v2.2.0, mở file .ino nạp như
 thường, hành vi giữ nguyên 2.0.0) + server `server_modular/` (chạy
 `python run.py`) có **bộ não trung tâm tự học** trí nhớ từng robot và
-chế độ **mất mạng dự phòng** (ghi âm chờ gửi, tự nối lại Wi-Fi).
-Chi tiết sơ đồ module, cách thêm chức năng, xem/xóa trí nhớ, giới hạn
-thật: xem **`KIEN_TRUC_MODULE.md`**. Bản cũ một-file vẫn giữ để đối chiếu.
+chế độ **mất mạng dự phòng** (hàng đợi 4 câu ghi âm chờ gửi, câu thoại
+thu sẵn trong `data/phrases/` nạp bằng uploadfs, tự nối lại Wi-Fi).
+OTA đã kiểm SHA-256 trước khi ghi flash; HTTPS là tùy chọn cấu hình,
+bán ra ngoài bắt buộc bật (xem `KIEN_TRUC_MODULE.md` mục 8).
+Chi tiết sơ đồ module, cách thêm chức năng, xem/xóa trí nhớ, riêng tư
+(`RIENG_TU.md`), giới hạn thật: xem **`KIEN_TRUC_MODULE.md`**. Version
+thống nhất ở `VERSION` + `CHANGELOG.md` trong repo. Bản cũ một-file vẫn
+giữ để đối chiếu. Chưa test trên bo thật — test từng module (micro, loa,
+Wi-Fi, OTA) trên bo trước khi ghép/bán.

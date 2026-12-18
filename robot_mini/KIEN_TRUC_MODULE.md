@@ -2,7 +2,10 @@
 
 Cập nhật 18/12/2026 theo lệnh Richard: chương trình dạng module để nâng cấp,
 bổ sung chức năng, sửa chữa dễ; có bộ não trung tâm tự học; mất mạng vẫn
-dùng được (dự phòng). Firmware modular v2.1.0, server modular + bộ não v1.0.0.
+dùng được (dự phòng). Firmware modular v2.2.0, server modular v1.1.0 + bộ não v1.1.0.
+Số version thống nhất ở file `VERSION` + lịch sử `CHANGELOG.md` tại gốc
+thư mục repo `robot_mini/` — tăng version sửa ở đó trước, khớp các hằng
+số trong code. Riêng tư: xem `RIENG_TU.md`.
 Bản cũ một-file vẫn giữ nguyên để đối chiếu, không xóa.
 
 ## 1. Sơ đồ tổng thể
@@ -50,7 +53,7 @@ Mở `robot_mini_modular.ino` bằng Arduino IDE nạp như thường (IDE tự 
 dịch mọi .cpp cùng thư mục). Board: ESP32S3 Dev Module, OPI PSRAM, Flash
 16MB, Partition có OTA, USB CDC On Boot Disabled. Đã biên dịch kiểm chứng
 thật 18/12/2026 (PlatformIO, gói esp32 Arduino core 3.x): SUCCESS, Flash
-18,1% ngăn app, RAM 15,7%. File OTA: `firmware/robot_mini_modular_v2.1.0.bin`.
+18,1% ngăn app, RAM 15,7%. File OTA: `firmware/robot_mini_modular_v2.2.0.bin` (SHA-256 `f9061ec2...d9ee95f`).
 Chưa test trên bo thật.
 
 ## 3. Module server
@@ -66,9 +69,12 @@ Chưa test trên bo thật.
 | OTA | `robot_server/ota.py` | `/firmware/version` + `/firmware.bin` |
 | HTTP | `robot_server/http_api.py` | Các đường /talk, /admin/*, /firmware/* |
 
-Giao thức với firmware giữ nguyên bản 2.0.0. Test thật qua HTTP 18/12/2026:
-**15/15 PASS** (`server_modular/tests/test_server.py`): đăng ký, echo đúng
-token, sai token 401, giới hạn 429, OTA, não học + nhớ + xóa trí nhớ.
+Giao thức với firmware giữ nguyên bản 2.0.0 (thêm `/firmware/manifest`).
+Test thật qua HTTP 18/12/2026: **25/25 PASS**
+(`server_modular/tests/test_server.py`): đăng ký, echo đúng token, sai
+token 401, giới hạn 429, OTA + manifest SHA-256, não học + nhớ + xóa,
+chống memory poisoning (JSON hỏng/quá dài/quá nhiều mục), rules hỏng giữ
+bản cũ, ghi đồng thời 8 luồng, HTTPS trực tiếp bằng cert tự ký.
 
 ## 4. Bộ não trung tâm tự học hỏi
 
@@ -83,8 +89,18 @@ token, sai token 401, giới hạn 429, OTA, não học + nhớ + xóa trí nh�
   học, prompt lượt sau chứa tên).
 - **Tự nâng cấp thời gian thực:** não có version riêng (`BRAIN_VERSION`);
   quy tắc trả lời trong `brain_rules.json` (tính cách, chỉ dẫn thêm) được
-  **nạp lại ngay khi file thay đổi**, không khởi động lại server. Mọi điều
-  học được ghi nhật ký `brain_log` kèm thời gian.
+  **nạp lại ngay khi file thay đổi**, không khởi động lại server. File
+  hỏng cú pháp/sai schema thì **giữ nguyên bản đang chạy** + ghi log cảnh
+  báo, sửa đúng file sẽ nạp lại. Mọi điều học được ghi nhật ký
+  `brain_log` kèm thời gian.
+- **Chống memory poisoning:** mục `learned` AI báo về phải đúng schema
+  `{key, value}` chuỗi, key tối đa 40 ký tự và không thuộc danh sách dành
+  riêng (system/admin/token...), value tối đa 120 ký tự, tối đa 5 mục/lượt
+  và 100 mục/robot, chặn nội dung kiểu mệnh lệnh cài vào prompt. JSON AI
+  hỏng thì dùng nguyên văn làm câu trả lời và bỏ qua lượt học — hội thoại
+  không bao giờ hỏng vì phần học. Đã có test lỗi cho từng trường hợp.
+- **Ghi đồng thời:** mọi thao tác ghi SQLite đi qua khóa ghi + WAL +
+  `busy_timeout`; test 8 luồng x 20 mục không lỗi, không mất dữ liệu.
 - **Xem/xóa trí nhớ (cần ADMIN_KEY):**
   `GET /admin/brain/<mã-robot>` xem thông tin + lịch sử + nhật ký học;
   `POST /admin/brain/<mã-robot>/learn` dạy bằng chữ `{"text": "..."}`;
@@ -99,12 +115,17 @@ token, sai token 401, giới hạn 429, OTA, não học + nhớ + xóa trí nh�
 mất mạng là DỰ PHÒNG, không phải trò chuyện thông minh như khi có mạng:
 
 - Mất Wi-Fi: robot vẫn phản hồi nút BOOT (bíp + mắt LED), vẫn ghi âm câu
-  nói vào hàng đợi PSRAM (tối đa 1 câu, 15 giây) và **tự gửi lên server
-  khi có mạng lại**; tự thử nối lại Wi-Fi mỗi 10 giây.
-- Câu thoại thu sẵn: cơ chế + chỗ chứa sẵn trong flash (LittleFS
-  `/phrases/chao.wav`, `mat_mang.wav`, `cho_noi_lai.wav`, `da_luu.wav`,
-  WAV 16kHz mono 16-bit). **Chưa có file âm thanh thật** — hiện phát mã bíp
-  thay thế; cần thu/nạp câu thoại tiếng Việt rồi mới phát tiếng thật.
+  nói vào hàng đợi PSRAM (tối đa **4 câu**, mỗi câu 15 giây, ~1,9MB;
+  đầy bỏ câu cũ nhất; mất điện là mất hàng đợi) và **tự gửi lần lượt lên
+  server khi có mạng lại**; tự thử nối lại Wi-Fi mỗi 10 giây.
+- Câu thoại thu sẵn: **đã có file thật** 5 câu tiếng Việt
+  (`chao`, `mat_mang`, `cho_noi_lai`, `da_luu`, `chua_hieu`; WAV 16kHz
+  mono 16-bit) trong `firmware/robot_mini_modular/data/phrases/`, tạo
+  bằng gTTS vì máy dựng bị chặn edge-tts — nghe thử, muốn giọng khác thì
+  chạy lại `phrases/tao_cau_thoai.py` trên máy có mạng. Nạp vào LittleFS
+  bằng PlatformIO `pio run -t uploadfs` hoặc plugin ESP32 LittleFS Data
+  Upload của Arduino IDE; chưa nạp file thì robot phát bíp thay thế.
+  Firmware phát thật file WAV trong flash (không còn chỉ bíp).
 - Server chạy trong mạng nhà (LAN) **không cần internet** vẫn phục vụ
   echo + trí nhớ bộ não; chỉ AI cloud (Gemini) mới cần mạng. Robot nối
   server LAN thì mất internet vẫn hội thoại echo + học trí nhớ được.
@@ -131,7 +152,71 @@ mất mạng là DỰ PHÒNG, không phải trò chuyện thông minh như khi c
 - Lỗi phần nào sửa module đó; giao diện .h giữ nguyên thì module khác
   không ảnh hưởng. Đổi chân nối chỉ sửa `robot_config.h`.
 - Sửa xong: firmware biên dịch lại + nạp test trên bo; server chạy test
-  15 mục. Tăng version (firmware `FIRMWARE_VERSION`, não `BRAIN_VERSION`,
-  quy tắc `brain_rules.json` version) mỗi lần phát hành.
+  25 mục. Tăng version ở file `VERSION` + ghi `CHANGELOG.md`, khớp hằng
+  số trong code (`FIRMWARE_VERSION`, `SERVER_VERSION`, `BRAIN_VERSION`,
+  `version` trong `brain_rules.json`) mỗi lần phát hành.
 - Không ghi API key/token/mật khẩu Wi-Fi vào code hay GitHub; khóa thật
   chỉ trong `.env` trên server, token robot chỉ lưu mã băm.
+
+## 8. Mô phỏng phần cứng (không cần bo thật)
+
+`simulator/` — trang mô phỏng thân robot (mắt LED theo trạng thái, nút
+BOOT giữ để nói bằng micro máy tính, nút RST, motor, công tắc Wi-Fi mất
+mạng xếp hàng ghi âm, kiểm tra OTA, panel bộ não, nhật ký sự kiện) gọi
+API đúng giao thức robot thật. Chạy `python simulator/chay_mo_phong.py`
+rồi mở `http://127.0.0.1:8899` (chương trình local này vừa mở trang vừa
+chuyển tiếp API vì server không có CORS và micro trình duyệt cần địa
+chỉ `127.0.0.1`). Test tự động `simulator/tests/test_simulator.py`
+chạy thật 18/12/2026: **10/10 PASS** (đăng ký, /talk echo đúng token,
+sai token 401, OTA, dạy/xem/xóa bộ não). Giới hạn: micro/loa là của
+máy tính, không thay test trên bo thật; ô chữ dạy não qua API admin vì
+`/talk` chỉ nhận WAV. Chi tiết: `simulator/README.md`.
+
+**Bàn ghép linh kiện 3D** (thêm 18/12/2026): thư viện 18 module
+(ESP32-S3, INMP441, MAX98357A, loa, LED, nút, DRV8833, motor N20,
+caster, pin, TP4056, boost, công tắc, vỏ, lò xo) dựng 3D Three.js
+trên bàn xoay/zoom được, kéo thả + nối dây theo chân, kiểm tra đấu
+dây tự động theo sơ đồ chuẩn 40 dây (% hoàn thành, thiếu, cảnh báo
+5V vào micro/loa vào GPIO/ngược nguồn/chập), nút Lắp mẫu chuẩn
+chồng tầng, chạy thử LED/motor/nói khi đấu đủ. CDN 3D bị chặn thì
+có nối dây 2D dự phòng cùng logic. Test logic
+`simulator/tests/test_ghep_3d.js` chạy thật: **8/8 PASS**.
+
+## 8. An toàn OTA + HTTPS (siết theo rà soát 18/12/2026)
+
+**OTA kiểm hash trước khi ghi:** server công bố `GET /firmware/manifest`
+`{version, sha256, size}` (kèm header `X-Firmware-Sha256` ở
+`/firmware/version` và `/firmware.bin`). Robot chỉ cập nhật khi version
+mới hơn; tải `.bin` vào PSRAM, tự tính SHA-256, **khớp mới ghi** vào
+phân vùng OTA trống; sai hash/thiếu dữ liệu thì từ chối, giữ nguyên bản
+cũ, không ghi gì vào flash.
+
+**Rollback:** ESP32 có 2 phân vùng app OTA, bản mới ghi vào phân vùng
+trống, bản cũ vẫn nguyên. Bản mới khởi động ổn định (Wi-Fi nối được, sẵn
+sàng nói) thì firmware tự gọi `esp_ota_mark_app_valid_cancel_rollback()`
+xác nhận chạy tốt. Bootloader chỉ tự quay về bản cũ khi bản mới không
+khởi động được/không xác nhận **và** firmware được biên dịch với
+`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE` — bản Arduino core đóng gói sẵn
+có thể chưa bật cờ này, khi đó cứu hộ bằng cắm USB nạp lại. Muốn rollback
+chắc chắn + chống nạp firmware giả khi bán: biên dịch ESP-IDF/PlatformIO
+với sdkconfig bật rollback và **secure boot ký số bằng khóa riêng của
+Richard** — việc này cần khóa riêng và quyết định của Richard, **chưa
+bật**. Hash một mình chỉ chống tải hỏng/nhầm file, không chống kẻ xấu
+thay file trên server.
+
+**HTTPS:** HTTP thường chỉ để test trong nhà (ADMIN_KEY/token đi trần).
+Server hỗ trợ HTTPS trực tiếp khi đặt `TLS_CERT_FILE`/`TLS_KEY_FILE`
+trong `.env`, hoặc đặt sau reverse proxy Caddy/Nginx (mẫu cấu hình trong
+`server/README.md`). Firmware có tùy chọn `FEATURE_HTTPS` trong
+`robot_config.h` (mặc định 0 giữ test LAN): bật 1 + dán root CA vào
+`SERVER_ROOT_CA` + cổng 443 khi bán. Để trống root CA thì bỏ kiểm chứng
+chỉ — chỉ để test, không bán như vậy.
+
+## 9. Riêng tư (tóm tắt, chi tiết `RIENG_TU.md`)
+
+Robot chỉ ghi âm khi giữ nút BOOT, không ghi nền, không camera. Server
+không lưu file ghi âm gốc; bộ não lưu trí nhớ/lịch sử dạng chữ theo từng
+robot trên server, khách xem/xóa qua API admin. Có trẻ em cần đồng ý của
+phụ huynh. Bán tại Việt Nam cần rà soát Nghị định 13/2023/NĐ-CP về bảo
+vệ dữ liệu cá nhân với người có chuyên môn — tài liệu này không phải tư
+vấn pháp lý.

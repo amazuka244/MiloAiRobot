@@ -6,7 +6,7 @@ Giữ nguyên giao thức với firmware:
   GET  /admin/brain/<device_id>        (X-Admin-Key) xem trí nhớ + nhật ký học
   POST /admin/brain/<device_id>/learn  (X-Admin-Key) dạy não bằng chữ {text}
   DELETE /admin/brain/<device_id>      (X-Admin-Key) xóa trí nhớ robot
-  GET  /firmware/version, GET /firmware.bin   (OTA)
+  GET  /firmware/version, /firmware/manifest, /firmware.bin (OTA + SHA-256)
 Thêm đường mới: thêm nhánh trong do_GET/do_POST, logic để ở module riêng.
 """
 import hmac
@@ -51,13 +51,22 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(raw.decode("utf-8") or "{}")
 
     def do_GET(self):
+        if self.path == "/firmware/manifest":
+            m = ota.manifest()
+            if m is None:
+                self.send_json(404, {"error": "Chua phat hanh firmware"})
+                return
+            self.send_json(200, m)
+            return
         if self.path == "/firmware/version":
-            v = ota.version()
-            if v is None:
+            m = ota.manifest()
+            if m is None:
                 self.send_response(404); self.end_headers(); return
-            body = v.encode()
+            body = m["version"].encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/plain")
+            self.send_header("X-Firmware-Sha256", m["sha256"])
+            self.send_header("X-Firmware-Size", str(m["size"]))
             self.send_header("Content-Length", str(len(body)))
             self.end_headers(); self.wfile.write(body)
             return
@@ -68,6 +77,9 @@ class Handler(BaseHTTPRequestHandler):
             print(f"[OTA] Robot dang tai firmware.bin ({len(data)} byte)")
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
+            m = ota.manifest()
+            if m:
+                self.send_header("X-Firmware-Sha256", m["sha256"])
             self.send_header("Content-Length", str(len(data)))
             self.end_headers(); self.wfile.write(data)
             return

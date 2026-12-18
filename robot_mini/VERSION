@@ -1,0 +1,5 @@
+# Version thong nhat robot mini — sua file nay + CHANGELOG.md moi lan phat hanh
+firmware=2.2.0
+server=1.1.0
+brain=1.1.0
+brain_rules=1.1.0

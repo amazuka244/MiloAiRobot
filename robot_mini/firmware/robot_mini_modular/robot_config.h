@@ -7,7 +7,7 @@
 // ============================================================
 #pragma once
 
-#define FIRMWARE_VERSION "2.1.0"   // tăng số này mỗi lần ra bản mới
+#define FIRMWARE_VERSION "2.2.0"   // tăng số này mỗi lần ra bản mới
 
 // --- Micro INMP441 (cấp 3.3V, tuyệt đối không 5V) ---
 #define PIN_MIC_WS   4    // WS  -> GPIO4
@@ -35,6 +35,17 @@
 // --- Âm thanh ---
 #define SAMPLE_RATE 16000
 #define MAX_SECONDS 15
+
+// --- HTTPS tới server (rà soát bảo mật 18/12/2026) ---
+// 0 = HTTP thường, CHỈ dùng test trong mạng nhà (token đi trần trên LAN).
+// 1 = HTTPS: BẮT BUỘC khi bán/ra internet. Dán chứng chỉ gốc (root CA)
+// của tên miền server vào SERVER_ROOT_CA bên dưới; để trống thì robot
+// bỏ kiểm chứng chỉ (setInsecure) — chỉ để test, KHÔNG bán như vậy.
+#define FEATURE_HTTPS 0
+static const char* SERVER_ROOT_CA = "";  // vd "-----BEGIN CERTIFICATE-----\n..."
+
+// --- Hàng đợi ghi âm khi mất mạng (PSRAM 8MB: 4 câu x 15s ~ 1,9MB) ---
+#define OFFLINE_QUEUE_MAX 4
 
 // --- Bật/tắt tính năng cắm thêm (1 = bật, 0 = tắt hẳn) ---
 #define FEATURE_LED_EYE 1

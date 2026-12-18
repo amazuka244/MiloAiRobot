@@ -12,3 +12,4 @@
 void audioOutBeep(int freq, int ms);
 // Phát phần dữ liệu PCM 16-bit mono còn lại trong stream (đã bỏ header WAV).
 void audioOutPlayStream(WiFiClient* stream, int totalLen, uint32_t sampleRate);
+void audioOutPlayPcm(const int16_t* pcm, int samples, uint32_t sampleRate);
