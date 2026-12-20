@@ -4,6 +4,7 @@
 
 bool wifiConnect() {
   WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);  // mat mang tu noi lai (2.9.0)
   WiFi.begin(cfg.ssid.c_str(), cfg.pass.c_str());
   Serial.printf("[WIFI] Dang ket noi %s", cfg.ssid.c_str());
   unsigned long start = millis();

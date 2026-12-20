@@ -40,8 +40,21 @@ def binary():
     return open(bf, "rb").read()
 
 
+def notes():
+    """Ghi chu tinh nang moi cua ban firmware dang phat hanh.
+
+    Doc firmware_notes.txt canh firmware.bin (admin sua khi phat hanh,
+    hoac lay tu CHANGELOG). Robot doc to sau khi cap nhat xong.
+    """
+    path = os.path.join(config.HERE, "firmware_notes.txt")
+    try:
+        return " ".join(open(path, encoding="utf-8").read().split())[:400]
+    except OSError:
+        return ""
+
+
 def manifest():
-    """{version, sha256, size} hoac None neu chua phat hanh firmware."""
+    """{version, sha256, size, notes} hoac None neu chua phat hanh."""
     v = version()
     if v is None:
         return None
@@ -54,4 +67,5 @@ def manifest():
             for chunk in iter(lambda: f.read(65536), b""):
                 h.update(chunk)
         _cache.update(key=key, sha256=h.hexdigest(), size=st.st_size)
-    return {"version": v, "sha256": _cache["sha256"], "size": _cache["size"]}
+    return {"version": v, "sha256": _cache["sha256"],
+            "size": _cache["size"], "notes": notes()}

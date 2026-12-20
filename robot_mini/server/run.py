@@ -14,15 +14,14 @@ token robot không bị nghe lén trên mạng.
 """
 import os
 import ssl
-from http.server import ThreadingHTTPServer
 
 from robot_server import brain, config, devices
-from robot_server.http_api import PROVIDER, Handler
+from robot_server.http_api import PROVIDER, Handler, QuietServer
 
 
 def build_server(host=None, port=None):
     """Dựng HTTP(S) server theo cấu hình. Trả (server, dung_https)."""
-    server = ThreadingHTTPServer(
+    server = QuietServer(
         (host if host is not None else config.BIND_HOST,
          port if port is not None else config.PORT), Handler)
     if config.TLS_CERT_FILE and config.TLS_KEY_FILE:

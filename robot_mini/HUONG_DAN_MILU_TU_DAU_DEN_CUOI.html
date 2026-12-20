@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Làm robot Milu từ đầu đến cuối</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,"Segoe UI",Roboto,"Be Vietnam Pro",Arial,sans-serif;
+         background:linear-gradient(180deg,#eaf4ff,#f7fbff 40%,#fff); color:#17304d; }
+  .wrap { max-width:860px; margin:0 auto; padding:20px 16px 48px; }
+  header { text-align:center; padding:28px 12px 8px; }
+  header .face { font-size:64px; line-height:1; }
+  h1 { font-size:clamp(26px,5vw,40px); margin:10px 0 6px; }
+  .sub { color:#4a6a8a; font-size:clamp(14px,2.6vw,17px); margin:0; }
+  .step { background:#fff; border:1px solid #dbe9f7; border-radius:20px;
+          padding:20px; margin:18px 0; box-shadow:0 6px 24px rgba(30,90,160,.08); }
+  .step h2 { margin:0 0 12px; font-size:clamp(19px,3.6vw,24px); display:flex; gap:12px; align-items:center; }
+  .num { flex:0 0 auto; width:38px; height:38px; border-radius:50%;
+         background:#1e88e5; color:#fff; display:flex; align-items:center;
+         justify-content:center; font-size:19px; font-weight:700; }
+  p, li { font-size:16px; line-height:1.55; }
+  ul, ol { margin:8px 0; padding-left:22px; }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  th, td { border-bottom:1px solid #e3eef9; padding:8px 10px; text-align:left; white-space:nowrap; }
+  th { background:#f0f7ff; }
+  code, .key { background:#eef5fd; border:1px solid #d3e6f8; border-radius:6px;
+               padding:1px 7px; font-family:Consolas,monospace; font-size:14px; }
+  .warn { background:#fff7e6; border:1px solid #ffe1a8; border-radius:14px; padding:12px 16px; }
+  .ok { background:#eafaf0; border:1px solid #b8e6c8; border-radius:14px; padding:12px 16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; }
+  .card { background:#f7fbff; border:1px solid #dbe9f7; border-radius:16px; padding:14px 16px; }
+  .card b { display:block; margin-bottom:4px; }
+  .price { color:#1e88e5; font-weight:700; }
+  footer { text-align:center; color:#6b87a3; font-size:14px; padding-top:10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="face">🤖</div>
+  <h1>Làm 1 con robot Milu</h1>
+  <p class="sub">Từ mua linh kiện → đấu dây → nạp code → nói chuyện → bán hàng.<br>
+  Firmware 2.8.2 · Server 1.3.0 · Cập nhật 20/12/2026</p>
+</header>
+
+<section class="step">
+  <h2><span class="num">1</span> Mua linh kiện (bản test nói chuyện)</h2>
+  <div class="scroll"><table>
+    <tr><th>Linh kiện</th><th>Chọn đúng loại</th><th>Giá tham khảo Shopee VN</th></tr>
+    <tr><td>Bo ESP32-S3</td><td><b>N16R8</b> (16MB flash, 8MB PSRAM), đã hàn chân, 2 cổng USB-C</td><td class="price">~132.000₫</td></tr>
+    <tr><td>Micro INMP441</td><td>Module tròn, có chân cắm</td><td class="price">~31.000₫</td></tr>
+    <tr><td>Ampli MAX98357A</td><td>Module tím, bản BAG/QFN đều được</td><td class="price">~27.000₫</td></tr>
+    <tr><td>Loa</td><td>4Ω 3W (35×25mm) hoặc loa laptop N4 35mm</td><td class="price">~28.000–32.000₫</td></tr>
+    <tr><td>Dây Dupont</td><td>Đực–cái, 1 bó</td><td class="price">~21.000₫</td></tr>
+    <tr><td>Cáp USB-C</td><td><b>Loại truyền dữ liệu</b>, không phải cáp sạc thường</td><td class="price">có sẵn</td></tr>
+  </table></div>
+  <p>Tổng bản test khoảng <b>240.000₫</b> chưa ship. Mua thêm sau khi nói được:
+  pin LiPo dẹt + mạch sạc TP4056 + boost MT3608 + công tắc (~88.000₫),
+  2 LED mắt + điện trở 220Ω, motor N20 + DRV8833 + bánh xe nếu muốn chạy.</p>
+  <p class="warn">⚠️ Tránh bẫy giá rẻ: bo ghi N16R8 mà ~89.000₫ thường là bản
+  yếu hơn; ampli rẻ bất thường có thể là chip trần chưa có module.</p>
+</section>
+
+<section class="step">
+  <h2><span class="num">2</span> Đấu dây từng chân</h2>
+  <p>Nối xong hết mới cắm USB. Micro chỉ cấp <b>3.3V</b> (5V là cháy).
+  Loa chỉ nối SPK+ / SPK− của ampli, không nối vào GPIO.</p>
+  <div class="scroll"><table>
+    <tr><th>Số</th><th>Từ</th><th>Đến chân bo ESP32-S3</th></tr>
+    <tr><td>1</td><td>Ampli VIN</td><td>5Vin</td></tr>
+    <tr><td>2</td><td>Ampli GND</td><td>GND</td></tr>
+    <tr><td>3</td><td>Ampli SD</td><td>3V3</td></tr>
+    <tr><td>4</td><td>Ampli DIN</td><td>GPIO7</td></tr>
+    <tr><td>5</td><td>Ampli BCLK</td><td>GPIO15</td></tr>
+    <tr><td>6</td><td>Ampli LRC</td><td>GPIO16</td></tr>
+    <tr><td>7</td><td>Ampli SPK+</td><td>Dây đỏ loa</td></tr>
+    <tr><td>8</td><td>Ampli SPK−</td><td>Dây đen loa</td></tr>
+    <tr><td>—</td><td>Ampli GAIN</td><td>Để trống (muốn to hơn nối GND)</td></tr>
+    <tr><td>9</td><td>Micro SD</td><td>GPIO6</td></tr>
+    <tr><td>10</td><td>Micro VDD</td><td>3V3</td></tr>
+    <tr><td>11</td><td>Micro GND</td><td>GND</td></tr>
+    <tr><td>12</td><td>Micro SCK</td><td>GPIO5</td></tr>
+    <tr><td>13</td><td>Micro WS</td><td>GPIO4</td></tr>
+    <tr><td>14</td><td>Micro L/R</td><td>GND</td></tr>
+  </table></div>
+  <p>Mở rộng sau: LED mắt trái GPIO18, phải <b>GPIO21</b> (không GPIO19,
+  trùng USB), mỗi LED qua điện trở 220Ω. Motor DRV8833: GPIO12/13/14/17.</p>
+</section>
+
+<section class="step">
+  <h2><span class="num">3</span> Nạp firmware lần đầu (Arduino IDE)</h2>
+  <ol>
+    <li>Cài Arduino IDE + gói <b>esp32 by Espressif Systems</b> (Boards Manager).</li>
+    <li>Cắm cáp vào cổng USB-C <b>dưới</b> ghi <b>COM</b> (cổng trên là USB-OTG).
+        Windows không nhận thì cài driver <b>CH343</b> của WCH, rút cắm lại.</li>
+    <li>Mở <code>firmware/robot_mini_modular/robot_mini_modular.ino</code>.</li>
+    <li>Tools chọn đúng: Board <b>ESP32S3 Dev Module</b> · Port COM của bo ·
+        PSRAM <b>OPI PSRAM</b> · Flash Size <b>16MB</b> ·
+        Partition Scheme <b>16M Flash (3MB APP/9.9MB FATFS)</b> (bản có OTA) ·
+        USB CDC On Boot <b>Disabled</b>.</li>
+    <li>Bấm Upload, chờ <b>Done uploading</b> (lần đầu biên dịch vài phút).</li>
+    <li>Mở Serial Monitor tốc độ <b>115200</b>, bấm RST: thấy
+        <code>[MIC] I2S micro san sang</code> và <code>[LOA] I2S loa san sang</code> là đạt.</li>
+  </ol>
+  <p class="ok">✅ Bấm nhanh nút BOOT 2 lần: robot hát bài test loa.
+  Kêu sạch, không rè là đấu dây đúng.</p>
+</section>
+
+<section class="step">
+  <h2><span class="num">4</span> Chạy server + điền key</h2>
+  <ol>
+    <li>Giải nén gói zip, vào thư mục <code>server_modular</code>.</li>
+    <li>Tạo file <code>.env</code> (copy từ <code>.env.example</code>): điền
+        <code>ADMIN_KEY</code> tự đặt và <b>một</b> trong hai key AI:
+        <ul>
+          <li><code>GEMINI_API_KEY</code> — lấy miễn phí tại aistudio.google.com/apikey</li>
+          <li><code>GROQ_API_KEY</code> — lấy miễn phí tại console.groq.com
+              (combo miễn phí: Groq nghe+nghĩ, edge-tts đọc)</li>
+        </ul>
+        Không điền key nào thì robot nhắc lại tiếng (echo) để test đường tiếng.</li>
+    <li>Chạy <code>chay-server.bat</code> (Windows) hoặc <code>python run.py</code>.
+        Thấy dòng <b>AI: groq+gemini</b> (hoặc gemini/echo) và địa chỉ IP máy.</li>
+    <li>Giữ cửa sổ server chạy. Đừng gửi key/token lên chat.</li>
+  </ol>
+</section>
+
+<section class="step">
+  <h2><span class="num">5</span> Đăng ký robot lấy token</h2>
+  <ol>
+    <li>Robot chưa cài đặt sẽ phát Wi-Fi <b>RobotMini-Setup</b> (bíp đôi).</li>
+    <li>Điện thoại nối Wi-Fi đó, mở <code>192.168.4.1</code>, xem <b>mã robot</b>
+        dạng <code>robot-xxxxxx</code> trên trang.</li>
+    <li>Trên máy chạy server, bấm <code>dang-ky-robot.bat</code>, nhập mã robot,
+        nhận token (lưu ở <code>token-robot.txt</code>).</li>
+  </ol>
+  <p class="warn">⚠️ Token phải gắn đúng mã robot thật, sai là server trả 401.
+  Lỡ đăng ký sai: chạy lại file đăng ký, nhập mã thật + dán token cũ,
+  không cần reset robot.</p>
+</section>
+
+<section class="step">
+  <h2><span class="num">6</span> Cài Wi-Fi cho robot</h2>
+  <ol>
+    <li>Trang <code>192.168.4.1</code>: nhập Wi-Fi nhà (băng <b>2.4GHz</b>),
+        địa chỉ server (IP máy chạy server, cổng 8766), dán token.</li>
+    <li>Lưu → robot tự nối Wi-Fi nhà, bíp 1 tiếng là sẵn sàng.</li>
+    <li>Muốn cài lại từ đầu: giữ nút BOOT lúc bật nguồn 3 giây.</li>
+  </ol>
+</section>
+
+<section class="step">
+  <h2><span class="num">7</span> Nói chuyện với Milu</h2>
+  <div class="grid">
+    <div class="card"><b>🗣️ Gọi tên</b>“Milu ơi, hôm nay thế nào?” — nói tiếp tự nhiên
+      trong 5 phút, im lâu mới gọi lại. Giữ nút BOOT nói cũng được.</div>
+    <div class="card"><b>⏰ Nhắc việc</b>“Nhắc tôi 7 giờ sáng mai uống thuốc”,
+      “mỗi ngày 6 giờ nhắc tôi tập thể dục”, “nhắc tôi sau 10 phút tắt bếp”.</div>
+    <div class="card"><b>🎵 Hát / kể chuyện</b>“Hát đi”, “kể chuyện đi”, “kể tiếp đi”.</div>
+    <div class="card"><b>🌤️ Giờ / thời tiết / tin</b>“Mấy giờ rồi”,
+      “thời tiết hôm nay”, “đọc tin tức” — số liệu thật, không bịa.</div>
+    <div class="card"><b>🔊 Âm lượng</b>“Tăng âm lượng”, “to lên”, “nhỏ lại”,
+      “âm lượng mức 8” — robot nhớ mức sau khởi động lại.</div>
+    <div class="card"><b>🧠 Trí nhớ</b>Nó học tên, sở thích, lịch sinh hoạt
+      qua hội thoại và dùng lại tự nhiên.</div>
+  </div>
+</section>
+
+<section class="step">
+  <h2><span class="num">8</span> Cập nhật OTA (không cắm USB nữa)</h2>
+  <ol>
+    <li>Tải zip bản mới, giải nén đè thư mục <code>server_modular</code>
+        (giữ <code>.env</code> và <code>token-robot.txt</code>).</li>
+    <li>Chạy lại server, bấm <b>RST</b> trên robot.</li>
+    <li>Robot nói <b>“Có bản cập nhật mới, chờ em xíu nhé”</b>, tự tải,
+        kiểm tra mã SHA-256, cài và khởi động lại.</li>
+    <li>Xong nó nói <b>“Cập nhật xong rồi! Tính năng mới: …”</b> một lần.</li>
+  </ol>
+  <p>Mỗi bản nâng cấp đều ghi trong <code>CHANGELOG.md</code> kèm gói.</p>
+</section>
+
+<section class="step">
+  <h2><span class="num">9</span> Bán hàng / gói cước</h2>
+  <ul>
+    <li>Trang bán hàng: mở địa chỉ server <code>/</code> — khách đăng ký,
+        nhập mã kích hoạt gắn robot, xem lượt còn lại.</li>
+    <li>Trang quản trị của chủ: <code>/admin-ui</code> (khóa ADMIN_KEY) —
+        tạo mã kích hoạt, nâng gói, khóa robot, phát hành OTA.</li>
+    <li>Gói: Free 100 lượt/tháng · Basic 1.000 lượt 129.000₫ ·
+        Pro 5.000 lượt 249.000₫. Hết lượt robot đọc câu báo hết hạn mức.</li>
+    <li>Thanh toán PayPal: tạo app tại developer.paypal.com, điền
+        <code>PAYPAL_CLIENT_ID/SECRET</code> vào <code>.env</code>.
+        Chưa điền thì khách liên hệ, admin kích hoạt tay.</li>
+    <li>Chạy bán thật: laptop nhà bật 24/7 + Cloudflare Tunnel miễn phí,
+        hoặc VPS ~5 USD/tháng + domain + HTTPS (docker-compose kèm sẵn).</li>
+    <li>Sao lưu định kỳ: <code>brain.db</code>, <code>sales.db</code>,
+        <code>devices.json</code> trong thư mục server.</li>
+  </ul>
+</section>
+
+<section class="step">
+  <h2><span class="num">10</span> Lỗi thường gặp</h2>
+  <div class="scroll"><table>
+    <tr><th>Hiện tượng</th><th>Cách xử lý</th></tr>
+    <tr><td>Arduino không thấy cổng COM</td><td>Cắm cổng COM dưới, cài driver CH343, đổi cáp dữ liệu</td></tr>
+    <tr><td>Serial chữ loằng ngoằng</td><td>Đặt tốc độ 115200, mở Serial trước rồi bấm RST</td></tr>
+    <tr><td>Không thấy Wi-Fi RobotMini-Setup</td><td>Bấm RST chờ 10 giây; giữ BOOT lúc bật nguồn 3 giây để cài lại</td></tr>
+    <tr><td>Server báo 401</td><td>Token chưa gắn đúng mã robot — đăng ký lại theo bước 5</td></tr>
+    <tr><td>AI lỗi 404</td><td>Model cũ bị khai tử — cập nhật zip mới nhất</td></tr>
+    <tr><td>Loa rè / bé</td><td>Kiểm tra dây SPK+/−, nói “âm lượng mức 5”, nối GAIN xuống GND nếu muốn to</td></tr>
+    <tr><td>Gọi Milu không đáp</td><td>Server phải đang chạy + có key AI; nói gần robot, phòng ồn thì giữ BOOT nói</td></tr>
+    <tr><td>OTA không chạy</td><td>Server phải có firmware.bin mới hơn; xem dòng [OTA] trên Serial</td></tr>
+    <tr><td>Nạp lỗi sợ chết bo</td><td>ESP32-S3 rất khó chết vì nạp: giữ BOOT, bấm RST, thả BOOT rồi nạp lại</td></tr>
+  </table></div>
+</section>
+
+
+<section class="step">
+  <h2><span class="num">11</span> Lỗi đã mắc — đừng lặp lại</h2>
+  <p>Toàn bộ lỗi dưới đây đã xảy ra thật khi làm Milu. Đọc trước để khỏi mất buổi tối như chúng tôi.</p>
+  <div class="scroll"><table>
+    <tr><th>Lỗi đã mắc</th><th>Hậu quả</th><th>Cách tránh / sửa</th></tr>
+    <tr><td>Đăng ký token không khớp mã robot</td><td>Server trả 401, robot ghi âm gửi lên bị từ chối</td>
+        <td>Đăng ký đúng mã <code>robot-xxxxxx</code> trên trang cài đặt; lỡ sai thì đăng ký lại mã thật + dán token cũ, không cần reset robot. Server in dòng [TU CHOI] kèm mã thật.</td></tr>
+    <tr><td>Dùng model Gemini cũ</td><td>AI lỗi 404, robot chỉ nhắc lại tiếng (echo)</td>
+        <td>Google khai tử model cũ 12/2026. Dùng chat <code>gemini-3.5-flash-lite</code>, TTS <code>gemini-3.8-flash-lite-tts</code>; lỗi 404 thì kiểm tra tên model trước, đừng nghi key.</td></tr>
+    <tr><td>Phát tiếng ghi lẻ byte vào I2S</td><td>Loa rè, vỡ tiếng, không nghe rõ chữ</td>
+        <td>Gom dữ liệu mạng thành cụm chẵn byte mới ghi loa; lệch 1 byte là lệch mẫu âm thanh.</td></tr>
+    <tr><td>Âm lượng test sai mức</td><td>6000 quá bé, 22000 vỡ tiếng rè, 12000 vừa</td>
+        <td>Biên độ bíp/bài hát để 12000. Nói “âm lượng mức 1–10” chỉnh theo phòng, robot nhớ mức.</td></tr>
+    <tr><td>Nạp tay quên bật OPI PSRAM</td><td>Robot không cấp được PSRAM, OTA bị bỏ qua</td>
+        <td>Tools luôn kiểm tra: PSRAM <b>OPI PSRAM</b>, Flash 16MB, Partition có OTA trước khi Upload.</td></tr>
+    <tr><td>Nghe gọi tên mở/đóng I2S liên tục</td><td>Rò hết 2 bộ điều khiển I2S, “no available channel”, spam Serial</td>
+        <td>Mở I2S một lần giữ nguyên cả phiên; thư viện không xóa kênh khi begin lỗi, thử lại là rò thêm.</td></tr>
+    <tr><td>Biên dịch bằng Arduino core cũ 3.1.3</td><td>Lỗi GDMA “user context not in internal RAM” ngay đầu boot dù heap trong còn ~304KB; nạp tay bằng Arduino IDE core 3.3.12 lại chạy ngon</td>
+        <td>Gốc là bug I2S/GDMA của core 3.1.2–3.1.3 trên ESP32-S3 + PSRAM, đã sửa từ core 3.2.0 — không phải phân mảnh heap. Biên dịch OTA bằng đúng core 3.3.12 như Arduino IDE (platformio.ini đã khóa pioarduino 55.03.312-1). Mở I2S ngay đầu boot vẫn giữ làm thói quen tốt.</td></tr>
+    <tr><td>OTA cập nhật xong lại quay về bản cũ, lặp vô hạn</td><td>Robot tải bản mới, khởi động lại, bootloader rollback về bản cũ rồi lại tải tiếp (2.8.0 → 2.8.1)</td>
+        <td>Đánh dấu firmware hợp lệ ngay đầu <code>setup()</code>, trước mọi khởi tạo có thể lỗi; đếm số lần thử từng version trong NVS, rollback 2 lần cùng version thì dừng tải lại. Kẹt vòng lặp: tắt server, nạp tay bản mới bằng Arduino IDE một lần.</td></tr>
+    <tr><td>LittleFS không có partition spiffs</td><td>Log “partition spiffs could not be found”, câu thoại offline không nạp</td>
+        <td>Partition FATFS không có spiffs. Không chết robot; muốn câu offline thì chọn partition có spiffs hoặc đóng gói khác.</td></tr>
+    <tr><td>Cắm nhầm cổng USB-OTG, thiếu driver</td><td>Arduino không thấy bo, chỉ thấy COM Bluetooth</td>
+        <td>Cắm cổng dưới ghi COM, cài driver CH343 của WCH, dùng cáp truyền dữ liệu, kiểm tra Device Manager.</td></tr>
+    <tr><td>Loa 8Ω tưởng to hơn 4Ω</td><td>8Ω kêu nhỏ hơn với cùng ampli</td>
+        <td>MAX98357A thiết kế cho 4Ω: 4Ω cho công suất lớn hơn. Chọn loa 4Ω 3W.</td></tr>
+    <tr><td>Chân GAIN ampli</td><td>Để trống tiếng vừa; nối sai tưởng hỏng ampli</td>
+        <td>GAIN để trống = mức khuếch đại chuẩn. Muốn to thêm nối GAIN xuống GND, vẫn rè thì giảm âm lượng bằng giọng nói.</td></tr>
+    <tr><td>LED mắt nối GPIO19</td><td>Trùng USB D−, có thể hỏng kết nối USB</td>
+        <td>LED phải dùng GPIO21, trái GPIO18, qua điện trở 220Ω.</td></tr>
+    <tr><td>Pin 18650 cho thân nhỏ</td><td>Không vừa thân 70mm cùng bánh xe</td>
+        <td>Dùng pin pouch dẹt 3.7V (103040 hoặc 603450) + TP4056 bảo vệ + boost 5V.</td></tr>
+  </table></div>
+  <p class="ok">✅ Quy tắc rút ra: làm xong tự test, tự đánh giá đạt mới giao;
+  mỗi bản nâng cấp ghi CHANGELOG; robot báo bằng giọng nói khi cập nhật.</p>
+</section>
+
+<section class="step">
+  <h2><span class="num">12</span> Test nghiệm thu sau khi nạp 2.8.2</h2>
+  <p>Làm theo thứ tự, đạt hết mới coi là xong. Kẹt bước nào chụp Serial Monitor kèm số bước.</p>
+  <div class="scroll"><table>
+    <tr><th>#</th><th>Làm gì</th><th>Đạt khi</th></tr>
+    <tr><td>1</td><td>Chạy lại server, nhìn dòng đầu</td><td>Hiện nhà cung cấp Groq (có key) hoặc Gemini; <code>AI_PROVIDER=auto</code> = Groq trước, lỗi tự lui Gemini</td></tr>
+    <tr><td>2</td><td>Bấm RST, xem Serial Monitor 115200</td><td>Banner <b>v2.8.2</b> + “[MIC] I2S micro san sang” + “[LOA] I2S loa san sang”, không vòng lặp khởi động lại</td></tr>
+    <tr><td>3</td><td>Gọi “Milu ơi”, hỏi một câu</td><td>Robot nghe, trả lời 1–3 câu ngắn, tiếng sạch không rè</td></tr>
+    <tr><td>4</td><td>Nói “âm lượng mức 8”, rồi “giảm âm lượng”</td><td>Robot xác nhận mức mới, tiếng to/nhỏ theo, khởi động lại vẫn nhớ mức</td></tr>
+    <tr><td>5</td><td>Nói “nhắc tôi sau 1 phút tắt bếp”, chờ</td><td>Tới giờ robot tự đọc nhắc, không cần gọi tên</td></tr>
+    <tr><td>6</td><td>Hỏi giờ, thời tiết, tin tức hôm nay</td><td>Trả số liệu thật hôm nay, không đoán; mất mạng thì báo thật</td></tr>
+    <tr><td>7</td><td>Nói “hát đi”, “kể chuyện”, “kể tiếp”</td><td>Hát/kể ngay, kể tiếp nối đúng phần sau</td></tr>
+    <tr><td>8</td><td>Bấm nhanh BOOT 2 lần</td><td>Bài hát test loa kêu rõ, không vỡ tiếng</td></tr>
+  </table></div>
+  <p class="ok">✅ Đạt 8/8 là Milu 2.8.2 ngon trên bo thật. Bản sau đi OTA:
+  robot tự nói “Có bản cập nhật mới, chờ em xíu”, xong báo tính năng mới.</p>
+</section>
+
+<footer>Milu — robot mini ESP32-S3 · Chi tiết kỹ thuật: HUONG_DAN_LAP_TEST.md,
+KIEN_TRUC_MODULE.md, CHANGELOG.md trong gói zip.</footer>
+</div>
+</body>
+</html>

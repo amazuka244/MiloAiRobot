@@ -40,11 +40,11 @@ def token_hash(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def register_device(name, device_id=None):
+def register_device(name, device_id=None, token=None):
     with _lock:
         if not device_id:
             device_id = "robot-" + secrets.token_hex(4)
-        token = secrets.token_urlsafe(24)
+        token = token or secrets.token_urlsafe(24)
         old = DEVICES.get(device_id, {})
         DEVICES[device_id] = {
             "name": name or old.get("name", ""),
@@ -68,7 +68,12 @@ def check_device(device_id, token):
     return hmac.compare_digest(dev["token_hash"], token_hash(token))
 
 
-def rate_limit_ok(device_id):
+def rate_limit_ok(device_id, count=True):
+    """count=False: chỉ xem còn lượt không, chưa tính lượt.
+
+    Dùng cho lượt gọi tên bị bỏ qua (204): không tính vào giới hạn
+    120/giờ, chỉ câu được trả lời thật mới tính.
+    """
     now = time.time()
     with _lock:
         q = _rate.setdefault(device_id, deque())
@@ -76,7 +81,8 @@ def rate_limit_ok(device_id):
             q.popleft()
         if len(q) >= config.RATE_LIMIT:
             return False
-        q.append(now)
+        if count:
+            q.append(now)
         return True
 
 
@@ -97,3 +103,13 @@ def listing():
              "talk_count": d.get("talk_count", 0)}
             for did, d in sorted(DEVICES.items())
         ]
+
+
+def rename(device_id, name):
+    with _lock:
+        dev = DEVICES.get(device_id)
+        if not dev:
+            return False
+        dev["name"] = (name or "")[:60]
+        _save(DEVICES)
+        return True

@@ -1,0 +1,31 @@
+# Milu bán thật: server + Caddy HTTPS tự chứng chỉ.
+# Chuẩn bị: domain trỏ về VPS, sửa robot.example.com bên dưới,
+# tạo .env (ADMIN_KEY, GEMINI_API_KEY, PAYPAL_*), rồi: docker compose up -d
+services:
+  milu:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "8766"
+      BIND_HOST: "0.0.0.0"
+      MILU_DATA_DIR: "/app/data"
+    volumes:
+      - ./data:/app/data
+      - ./firmware.bin:/app/firmware.bin
+      - ./firmware_version.txt:/app/firmware_version.txt
+    expose:
+      - "8766"
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+    depends_on:
+      - milu
+volumes:
+  caddy_data:

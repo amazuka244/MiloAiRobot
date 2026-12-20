@@ -35,16 +35,17 @@ import re
 import sqlite3
 import threading
 import time
+import unicodedata
 
 from . import config
 
-BRAIN_VERSION = "1.1.0"
+BRAIN_VERSION = "1.3.1"
 _lock = threading.Lock()
 _rules_cache = {"mtime": 0, "bad_mtime": None, "data": {}}
 
 DEFAULT_RULES = {
     "version": "1.0.0",
-    "personality": "Bạn là robot mini thân thiện nói tiếng Việt. Trả lời ngắn gọn tự nhiên như bạn bè, tối đa 2-3 câu, không dùng ký tự đặc biệt hay emoji.",
+    "personality": "Bạn là Milu, robot mini thông minh, thân thiện, nói tiếng Việt tự nhiên như người thật. Hiểu tiếng Việt khẩu ngữ, nói tắt, sai chính tả do nghe máy nhận diện sai: tự suy ra ý đúng theo ngữ cảnh, đừng bắt bẻ chữ. Trả lời đúng trọng tâm ngay câu đầu, thường 1 đến 2 câu ngắn dưới 40 từ, chỉ dài hơn khi câu hỏi thật sự cần giải thích hoặc được bảo hát, kể chuyện. Nhớ và dùng điều đã biết về người nói, nối tiếp hội thoại gần đây, đừng hỏi lại điều đã rõ, đừng lặp lại câu hỏi. Không biết thì nói thật là chưa biết, không bịa. Không dùng ký tự đặc biệt hay emoji vì câu trả lời được đọc thành tiếng.",
     "extra_instructions": "",
 }
 
@@ -64,6 +65,22 @@ _SUSPICIOUS = ("ignore previous", "ignore all", "system prompt",
                "api key", "api_key", "mật khẩu", "mat khau",
                "you are now", "từ giờ bạn là", "tu gio ban la",
                "<script", "javascript:")
+
+# Câu rác tivi/quảng cáo nghe lỏm: không học, không vào ngữ cảnh, không trả lời
+_JUNK_PHRASES = ("subscribe", "dang ky kenh", "nhan chuong", "bam chuong",
+                 "nhan nut chuong", "like va share", "like share",
+                 "ung ho kenh", "theo doi kenh", "ghieng mi go",
+                 "ghien mi go", "cam on cac ban da theo doi",
+                 "hen gap lai trong video", "video moi nhat")
+
+def _norm_text(text):
+    t = unicodedata.normalize("NFD", str(text or "").lower())
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", t.replace("đ", "d")).split())
+
+def is_junk(text):
+    """True neu cau nghe nhu tivi/quang cao, khong phai noi voi robot."""
+    return any(ph in _norm_text(text) for ph in _JUNK_PHRASES)
 
 
 def _db():
@@ -148,7 +165,7 @@ def validate_fact(key, value):
     if any(ord(c) < 32 for c in value):
         return None
     low = value.lower()
-    if any(s in low for s in _SUSPICIOUS):
+    if any(s in low for s in _SUSPICIOUS) or is_junk(value):
         return None
     return key, value
 
@@ -253,6 +270,8 @@ _PATTERNS = [
 
 def learn_from_text(device_id, text):
     """Học bằng quy tắc từ một câu chữ. Trả danh sách (key, value) đã học."""
+    if is_junk(text):
+        return []
     learned = []
     for pattern, key in _PATTERNS:
         m = re.search(pattern, str(text)[:MAX_HISTORY_TEXT_LEN], re.IGNORECASE)
@@ -264,6 +283,8 @@ def learn_from_text(device_id, text):
 
 
 def note_history(device_id, role, text):
+    if is_junk(text):
+        return
     text = str(text)[:MAX_HISTORY_TEXT_LEN]
     with _lock:
         conn = _db()
@@ -289,15 +310,21 @@ def memory(device_id):
                 "ORDER BY id DESC LIMIT 50", (device_id,))]
         finally:
             conn.close()
+    try:
+        from . import skills
+        reminders = skills.list_reminders(device_id)
+    except Exception:
+        reminders = []
     return {"device_id": device_id, "brain_version": BRAIN_VERSION,
-            "facts": facts, "history": history, "brain_log": log}
+            "facts": facts, "history": history, "brain_log": log,
+            "reminders": reminders}
 
 
 def forget(device_id):
     with _lock:
         conn = _db()
         try:
-            for table in ("facts", "history", "brain_log"):
+            for table in ("facts", "history", "brain_log", "reminders"):
                 conn.execute(f"DELETE FROM {table} WHERE device_id=?", (device_id,))
             conn.commit()
         finally:
@@ -306,19 +333,48 @@ def forget(device_id):
 
 
 def build_context(device_id):
-    """Đoạn trí nhớ nạp vào prompt AI trước khi trả lời."""
-    mem = memory(device_id)
+    """Đoạn trí nhớ nạp vào prompt: truy vấn thẳng facts + 4 lượt gần
+    nhất (trước đây nạp cả log 50 dòng + nhắc việc mỗi lượt, thừa)."""
+    with _lock:
+        conn = _db()
+        try:
+            facts = {k: v for k, v in conn.execute(
+                "SELECT key,value FROM facts WHERE device_id=? LIMIT 30",
+                (device_id,)) if not is_junk(v) and not is_junk(k)}
+            rows = conn.execute(
+                "SELECT role,text FROM history WHERE device_id=? AND text!='' "
+                "ORDER BY id DESC LIMIT 12", (device_id,)).fetchall()[::-1]
+            recent, seen = [], set()
+            for role, text in rows:
+                key = (role, _norm_text(text))
+                if is_junk(text) or key in seen:
+                    continue
+                seen.add(key)
+                recent.append((role, text))
+            recent = recent[-4:]
+        finally:
+            conn.close()
     parts = []
-    if mem["facts"]:
-        facts = "; ".join(f"{k}: {v}" for k, v in mem["facts"].items())
-        parts.append(f"Điều bạn đã nhớ về người này: {facts}. "
-                     "Hãy dùng tự nhiên khi phù hợp, ví dụ gọi đúng tên.")
-    recent = [h for h in mem["history"] if h["text"]][-6:]
+    if facts:
+        joined = "; ".join(f"{k}: {v}" for k, v in facts.items())
+        parts.append(f"Đã nhớ về người này: {joined}. Dùng tự nhiên, gọi đúng tên.")
     if recent:
-        lines = "\n".join(f"{'Người dùng' if h['role']=='user' else 'Robot'}: {h['text']}"
-                          for h in recent)
+        lines = "\n".join(f"{'Người dùng' if r=='user' else 'Robot'}: {x}"
+                          for r, x in recent)
         parts.append(f"Hội thoại gần đây:\n{lines}")
     return "\n".join(parts)
+
+
+def last_robot_reply(device_id):
+    with _lock:
+        conn = _db()
+        try:
+            row = conn.execute(
+                "SELECT text FROM history WHERE device_id=? AND role='robot' "
+                "ORDER BY id DESC LIMIT 1", (device_id,)).fetchone()
+        finally:
+            conn.close()
+    return row[0] if row else ""
 
 
 def system_prompt(device_id):
@@ -330,9 +386,9 @@ def system_prompt(device_id):
     if ctx:
         prompt += "\n" + ctx
     prompt += ('\nTrả lời DUY NHẤT một JSON: {"reply": "câu trả lời", '
-               '"user_text": "bạn nghe người dùng nói gì", '
+               '"user_text": "người dùng vừa nói gì", '
                '"learned": [{"key": "ten", "value": "..."}]}. '
-               "learned là thông tin MỚI về người dùng học được từ câu này "
-               "(tên, sở thích, thói quen...), tối đa 5 mục, mỗi value "
-               "ngắn gọn, không có thì để [].")
+               "learned: thông tin MỚI đáng nhớ về người dùng (tên, sở "
+               "thích, thói quen, lịch sinh hoạt), tối đa 2 mục, "
+               "không có thì [].")
     return prompt

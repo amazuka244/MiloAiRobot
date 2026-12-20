@@ -18,3 +18,10 @@ String deviceId();               // mã robot từ MAC, vd "robot-a1b2c3"
 void configLoad();
 void configSave();
 void configWipe();
+// Danh dau OTA vua xong de bao giong noi mot lan sau reboot (NVS).
+void otaPendingSet(const String& version);
+String otaPendingGet();
+void otaPendingClear();
+// Muc am luong loa 1-10 luu NVS, nho sau khoi dong lai.
+int volumeLoad();
+void volumeSave(int level);

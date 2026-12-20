@@ -1,5 +1,6 @@
-# Version thong nhat robot mini — sua file nay + CHANGELOG.md moi lan phat hanh
-firmware=2.2.0
-server=1.1.0
-brain=1.1.0
-brain_rules=1.1.0
+# Version thong nhat robot mini Milu — sua file nay + CHANGELOG.md moi lan phat hanh
+milestone=beta1
+firmware=2.9.3
+server=1.3.17
+brain=1.3.1
+brain_rules=1.3.1

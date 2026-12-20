@@ -5,7 +5,7 @@
 #include "audio_out.h"
 #include "talk_client.h"
 #include <WiFi.h>
-#include <LittleFS.h>
+#include "phrases_embedded.h"
 
 // Hàng đợi FIFO tối đa OFFLINE_QUEUE_MAX câu (mặc định 4 câu x 15s,
 // mỗi câu 480KB PSRAM, tổng ~1,9MB trong 8MB PSRAM). Đầy thì bỏ câu
@@ -45,35 +45,37 @@ void offlineQueueRecording(int samples) {
                 samples, queueCount, OFFLINE_QUEUE_MAX);
 }
 
-// Phát câu thu sẵn trong LittleFS (/phrases/<ten>.wav, WAV mono 16-bit);
-// chưa có file thì bíp mã thay thế.
+// Phát câu thu sẵn đóng trong firmware (phrases_embedded.h, 2.8.3).
+// Trước đây đọc LittleFS /phrases/*.wav nhưng partition app3M_fat9M
+// không có spiffs nên không bao giờ nạp được -> luôn bíp thay thế.
 static void playPhrase(const char* name, int beepFreq) {
-  String path = String("/phrases/") + name + ".wav";
-  if (LittleFS.exists(path)) {
-    File f = LittleFS.open(path, "r");
-    if (f && f.size() > 44 && f.size() <= 512 * 1024) {
-      size_t size = f.size();
-      uint8_t* wav = (uint8_t*)ps_malloc(size);
-      if (wav && f.read(wav, size) == (int)size &&
-          memcmp(wav, "RIFF", 4) == 0) {
-        uint32_t rate = SAMPLE_RATE;
-        memcpy(&rate, wav + 24, 4);
-        Serial.printf("[OFFLINE] Phat cau thu san %s (%u Hz)\n", path.c_str(), rate);
-        audioOutPlayPcm((int16_t*)(wav + 44), (size - 44) / 2, rate);
-        free(wav);
-        f.close();
-        return;
-      }
-      if (wav) free(wav);
+  const uint8_t* data = nullptr;
+  size_t size = 0;
+  if (!strcmp(name, "chao")) { data = PHRASE_CHAO; size = PHRASE_CHAO_LEN; }
+  else if (!strcmp(name, "cho_noi_lai")) { data = PHRASE_CHO_NOI_LAI; size = PHRASE_CHO_NOI_LAI_LEN; }
+  else if (!strcmp(name, "chua_hieu")) { data = PHRASE_CHUA_HIEU; size = PHRASE_CHUA_HIEU_LEN; }
+  else if (!strcmp(name, "da_luu")) { data = PHRASE_DA_LUU; size = PHRASE_DA_LUU_LEN; }
+  else if (!strcmp(name, "mat_mang")) { data = PHRASE_MAT_MANG; size = PHRASE_MAT_MANG_LEN; }
+  else if (!strcmp(name, "nghe_day")) { data = PHRASE_NGHE_DAY; size = PHRASE_NGHE_DAY_LEN; }
+  if (data && size > 44 && memcmp(data, "RIFF", 4) == 0) {
+    uint8_t* wav = (uint8_t*)ps_malloc(size);
+    if (wav) {
+      memcpy(wav, data, size);
+      uint32_t rate = SAMPLE_RATE;
+      memcpy(&rate, wav + 24, 4);
+      Serial.printf("[OFFLINE] Phat cau dong san %s (%u Hz)\n", name, rate);
+      audioOutPlayPcm((int16_t*)(wav + 44), (size - 44) / 2, rate);
+      free(wav);
+      return;
     }
-    if (f) f.close();
   }
-  Serial.printf("[OFFLINE] Chua co file %s, bip thay the\n", path.c_str());
+  Serial.printf("[OFFLINE] Khong phat duoc cau %s, bip thay the\n", name);
   audioOutBeep(beepFreq, 200);
 }
 
 static void offlineBegin() {
-  LittleFS.begin(true);  // format nếu chưa có, để chứa /phrases/*.wav
+  // Câu thoại đã đóng trong firmware, không cần LittleFS nữa.
+  Serial.println("[OFFLINE] Cau thoai dong san trong firmware san sang");
 }
 
 static void offlineLoop() {
@@ -96,7 +98,7 @@ static void offlineLoop() {
       Serial.printf("[OFFLINE] Gui cau noi da luu (%d mau), con %d cau trong hang doi\n",
                     slot.samples, queueCount);
       memcpy((void*)audioInBuffer(), slot.buf, slot.samples * sizeof(int16_t));
-      if (!talkSendAndPlay(slot.samples)) {
+      if (talkSendAndPlay(slot.samples) < 0) {
         Serial.println("[OFFLINE] Gui that bai, giu hang doi thu lai sau");
         break;
       }

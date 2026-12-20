@@ -23,6 +23,7 @@
 #include "led_eye.h"
 #include "motor.h"
 #include "offline_fallback.h"
+#include "wake_listen.h"
 
 static ModuleRegistry modules;
 
@@ -34,6 +35,7 @@ void setup() {
   modules.add(motorModule);
 #endif
   modules.add(offlineModule);   // mất mạng vẫn dùng được (dự phòng)
+  modules.add(wakeListenModule); // gọi tên Milu, không cần bấm nút
   // <-- Đăng ký module tính năng mới tại đây (một dòng mỗi module)
 
   robotCoreBegin(modules);

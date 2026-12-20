@@ -33,6 +33,30 @@ void configSave() {
   prefs.end();
 }
 
+void otaPendingSet(const String& version) {
+  Preferences prefs; prefs.begin("robotmini", false);
+  prefs.putString("ota_pending", version); prefs.end();
+}
+String otaPendingGet() {
+  Preferences prefs; prefs.begin("robotmini", true);
+  String v = prefs.getString("ota_pending", ""); prefs.end();
+  return v;
+}
+void otaPendingClear() {
+  Preferences prefs; prefs.begin("robotmini", false);
+  prefs.remove("ota_pending"); prefs.end();
+}
+
+int volumeLoad() {
+  Preferences prefs; prefs.begin("robotmini", true);
+  int v = prefs.getInt("volume", 5); prefs.end();
+  return v < 1 ? 1 : (v > 10 ? 10 : v);
+}
+void volumeSave(int level) {
+  Preferences prefs; prefs.begin("robotmini", false);
+  prefs.putInt("volume", level); prefs.end();
+}
+
 void configWipe() {
   Preferences prefs;
   prefs.begin("robotmini", false);

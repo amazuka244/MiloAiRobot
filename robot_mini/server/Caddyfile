@@ -1,0 +1,5 @@
+# Đổi thành domain thật của bạn (đã trỏ DNS về VPS).
+# Caddy tự xin + gia hạn chứng chỉ HTTPS Let's Encrypt.
+robot.example.com {
+	reverse_proxy milu:8766
+}
