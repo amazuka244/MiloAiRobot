@@ -1,6 +1,126 @@
 # CHANGELOG — Robot mini Milu
 
-Version hiện hành xem file `VERSION` (mốc beta1: firmware 2.9.3 / server 1.3.17).
+Version hiện hành xem file `VERSION` (firmware 2.9.7 / server 1.3.20; mốc beta1 là 2.9.3 / 1.3.17).
+
+> Quy tắc của Richard (20/12/2026): **mỗi lần nâng cấp phiên bản phải
+> ghi log vào đây** — ngày, version firmware/server, thay đổi gì, lỗi
+> đã sửa. Bản mới nhất ở trên cùng. File này đi kèm mọi gói zip.
+
+## 20/12/2026 — Backup firmware 2.9.7 / server 1.3.20
+
+Richard: "Ok backup lên git đi". Đồng bộ bản mới nhất sau mốc
+beta1 (2.9.3/1.3.17) lên GitHub: sửa lệnh ngủ dậy sai
+(2.9.4/1.3.18), ngủ sâu tiết kiệm pin (2.9.5), sửa ngủ sâu
+không vào được (2.9.6), tính cách chủ động tự nói tiếp không
+hỏi lại trống (server 1.3.19, brain_rules 1.3.2), ngủ sâu dứt
+điểm chống dậy giả do chân BOOT trôi (2.9.7/1.3.20).
+QC PASS 210/210 ở bản 2.9.7/1.3.20; chưa test ngủ sâu trên bo
+thật. Không kèm secrets, dữ liệu người dùng, .env, database,
+file .bin/.wav trong repo; mã robot/IP máy nhà đã thay bằng mẫu.
+
+## 2026-12-20 — Firmware 2.9.7 / Server 1.3.20 (ngủ sâu dứt điểm)
+
+Richard lên 2.9.6 vẫn thức: log server "dang ngu, im lang"
+nhưng robot gửi chunk 8 giây liên tục.
+
+- Gốc lỗi: deep sleep ext0 GPIO0 không bật pull-up RTC, chân
+  BOOT trôi trong deep sleep đọc thành LOW nên ngủ xong dậy
+  ngay, boot lại nghe + gửi chunk, vòng lặp vô hạn.
+- Firmware: bật rtc_gpio_pullup_en + tắt pull-down GPIO0,
+  chờ mức cao ổn định 300ms + log GPIO0 trước khi ngủ; mọi
+  lượt X-Sleeping=1 đều đặt cờ ngủ sâu (không chỉ chuyển
+  thức->ngủ); chunk đầu báo đang ngủ thì dừng gửi ngay,
+  không finish/spam chunk 8 giây.
+- Server: /talk/chunk trả header X-Sleeping + trường sleeping.
+- QC PASS: test mới test_deep_sleep 8/8, toàn bộ 210/210 PASS;
+  firmware biên dịch core 3.3.12 SUCCESS Flash 59,9% RAM 24,0%.
+  Chưa test ngủ sâu trên bo thật.
+
+## 2026-12-20 — Server 1.3.19 (tính cách chủ động nói tiếp, firmware giữ 2.9.6)
+
+Richard: "trả lời phải tự nói tiếp luôn, không phải hỏi lại nữa"
+(log: dạy tiếng Anh mà robot cứ hỏi "chủ đề nào ạ?").
+
+- Gốc: tính cách cũ ép "ĐÚNG 1 câu dưới 25 từ" nên AI kết thúc
+  bằng câu hỏi lại trống. Tính cách mới (brain_rules 1.3.2):
+  trả lời vào thẳng trọng tâm rồi TỰ NÓI TIẾP bước cụ thể tiếp
+  theo (ví dụ, câu mẫu, hành động cụ thể); CẤM kết thúc bằng
+  "cần em giúp gì nữa không / anh muốn gì ạ / chủ đề nào ạ";
+  chỉ hỏi câu cụ thể kèm sẵn lựa chọn hoặc câu mẫu. Dạy tiếng
+  Anh: tự đưa câu mẫu ngắn, đọc, nghĩa ngắn, mời lặp theo ngay,
+  rồi tự nối câu tiếp. Thường 2-3 câu ngắn.
+- Chốt chặn cứng `_strip_empty_askback`: AI lỡ kết thúc bằng câu
+  hỏi lại trống thì cắt bỏ, giữ nội dung thật, log [TINH CACH];
+  cả câu chỉ là hỏi trống thì thay bằng câu mời nói tiếp mạch.
+- Trần câu trả lời 160 -> 260 ký tự cho đủ trả lời + bước tiếp
+  (phát theo câu nên tiếng đầu vẫn nhanh).
+- QC PASS: test mới test_personality 14/14, toàn bộ test server
+  202/202 PASS. Chưa test tính cách trên bo thật.
+
+## 2026-12-20 — Firmware 2.9.6 (sửa ngủ sâu không vào được, server giữ 1.3.18)
+
+Richard lên 2.9.5 bảo tắt/đi ngủ robot vẫn thức nghe tiếp.
+
+- Gốc yếu: cờ ngủ sâu chỉ đặt khi câu chào phát trọn qua đường
+  thành công của playReply; ngắt lời/lỗi tải là mất cờ, robot
+  quay lại nghe. Nay đặt cờ ngay khi nhận X-Sleeping=1 (chuyển
+  thức->ngủ), mọi đường thoát playReply đều giữ cờ, vòng lặp
+  chính kiểm tra trước + sau modules, wake_listen không nghe
+  khi đang chờ ngủ sâu. Câu chào vẫn phát trọn trước khi ngủ
+  vì playReply chạy đồng bộ.
+- Serial log "[NGU] X-Sleeping=..." mỗi lượt để đối chiếu.
+- Lệnh ngủ mở rộng: tắt đi/tắt máy/đi ngủ/ngủ thôi đều ngủ sâu;
+  câu chào sửa đúng "bấm nút là em dậy" (gọi tên không dậy).
+- QC PASS: firmware biên dịch pioarduino core 3.3.12 SUCCESS,
+  Flash 59,9%, RAM 24,0%; toàn bộ test server 188/188 PASS.
+  Chưa test ngủ sâu trên bo thật.
+
+## 2026-12-20 — Firmware 2.9.5 (ngủ sâu tiết kiệm pin, server giữ 1.3.18)
+
+Richard hỏi chế độ ngủ nghe liên tục chạy pin có tốn không
+(có: micro + Wi-Fi ~0,5-1W), chốt cho chế độ ngủ sâu.
+
+- Bảo "đi ngủ đi": chào ngủ phát trọn xong robot tắt Wi-Fi/
+  Bluetooth, tắt mắt LED, ESP32-S3 vào deep sleep, micro không
+  nghe nữa. Chỉ bấm nút BOOT (GPIO0) mới dậy: khởi động lại,
+  nối Wi-Fi lại, log "[NGU SAU] Bam BOOT danh thuc", rồi gọi tên
+  hoặc giữ BOOT nói như thường.
+- ĐÁNH ĐỔI ghi rõ: đang ngủ sâu gọi tên "Milu" KHÔNG dậy được.
+  Muốn gọi tên dậy thì đặt FEATURE_DEEP_SLEEP 0 trong
+  robot_config.h (ngủ nhẹ nghe liên tục, tốn pin hơn).
+- Giữ BOOT lúc dậy từ ngủ sâu không còn bị hiểu là giữ BOOT xóa
+  cấu hình lúc bật nguồn. Vào ngủ chờ thả nút BOOT trước, tránh
+  ngủ xong dậy ngay.
+- Tiết kiệm: chip deep sleep chỉ còn dòng rất nhỏ; cả bo dev
+  (ổn áp, LED nguồn, micro/ampli vẫn cấp điện) vẫn ăn vài mA,
+  nhưng thấp hơn rất nhiều so với nghe liên tục 0,5-1W.
+- QC PASS: firmware biên dịch pioarduino core 3.3.12 SUCCESS,
+  Flash 59,9%, RAM 24,0%, header DIO/16MB/80MHz; toàn bộ test
+  server 188/188 PASS. Chưa test ngủ sâu trên bo thật.
+
+## 2026-12-20 — Firmware 2.9.4 / Server 1.3.18 (sửa lệnh ngủ dậy sai)
+
+Log thật: bảo "đi ngủ đi", không bấm BOOT mà robot vẫn nghe/dậy,
+log ghi "bam BOOT, thuc day" sai. Gốc lỗi: câu chào ngủ được
+http_api mở lại cửa sổ hội thoại (wake.touch sau mọi câu trả lời);
+lượt sau trong cửa sổ nên wake_check bị tắt, server suy nhầm
+wake_check=False là bấm BOOT.
+
+- Firmware gửi cờ nguồn rõ X-Talk-Source: button|wake ở chunk/
+  finish/talk; nguồn button chỉ khi giữ BOOT ghi >=0,5s. Server
+  chỉ nhận BOOT khi cờ button nhất quán cả phiên chunk + finish;
+  chunk lệch nguồn hạ xuống wake, không giả BOOT. Chunk trùng seq
+  vẫn idempotent, log ghi "[trung seq - bo qua]".
+- Đang ngủ: cửa sổ hội thoại vô hiệu, bắt kiểm tra tên; chỉ BOOT
+  rõ hoặc transcript chứa tên rõ (Milu/Milo) mới dậy, còn lại im
+  lặng 204 kể cả "00:00"/tiếng tivi. Câu chào ngủ đóng cửa sổ,
+  không mở lại. Server trả X-Sleeping, firmware biết trạng thái
+  ngủ, ngưỡng nghe gọi tên cao gấp đôi, Serial log [NGU].
+- QC PASS: test mới tests/test_sleep_source.py 10/10 (tái hiện
+  đúng log cũ: ngủ trong cửa sổ + lượt sau không tên -> im;
+  nguồn không rõ -> im; gọi tên/BOOT rõ -> dậy; chunk trùng seq;
+  lệch nguồn không giả BOOT), toàn bộ test cũ chạy lại — tổng
+  188/188 PASS. Firmware biên dịch core 3.3.12 SUCCESS.
 
 ## 20/12/2026 — Mốc beta1 (firmware 2.9.3 / server 1.3.17)
 
@@ -11,10 +131,6 @@ log [NGHE]/[DO]/[TIME], lệnh ngủ tắt nghe, Groq/Gemini/Meta Muse,
 một giọng nữ thống nhất, OTA kiểm SHA-256, hệ thống bán hàng.
 QC server 178/178 PASS ở bản 1.3.17. Không kèm secrets, dữ liệu
 người dùng, file .bin/.wav hay database trong repo.
-
-> Quy tắc của Richard (20/12/2026): **mỗi lần nâng cấp phiên bản phải
-> ghi log vào đây** — ngày, version firmware/server, thay đổi gì, lỗi
-> đã sửa. Bản mới nhất ở trên cùng. File này đi kèm mọi gói zip.
 
 ## 2026-12-20 — Server 1.3.17 (tốc độ nhận dạng giọng nói STT, firmware giữ 2.9.3)
 
@@ -626,7 +742,7 @@ Richard chọn 5 mục nâng cấp (1, 2, 3, 5, 10) + 3 lệnh bổ sung:
 
 - Loa bíp + micro mức 290–8773 đạt trên bo thật; server echo →
   Gemini AI trả lời thật, não học "sở thích = nghe hát".
-- Robot `robot-xxxxxx`, server máy nhà <IP-may-chu>:8766.
+- Robot `robot-xxxxxx`, server máy nhà 192.168.1.x:8766.
 
 ## 2026-12-18 — Firmware 2.2.0 / Server 1.1.0 / Não 1.1.0
 

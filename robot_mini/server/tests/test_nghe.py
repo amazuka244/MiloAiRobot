@@ -12,7 +12,7 @@ ok = 0
 for user, wc, iw, wf, label in cases:
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        ap._finish("groq", "robot-test", "Da.", user, [], wc, iw, wf, 0)
+        ap._finish("groq", "robot-test", "Da.", user, [], wc, iw, wf, 0, None if wc else "button")
     out = buf.getvalue()
     assert f'[NGHE] Robot robot-test - "{user}" {label}' in out, out
     ok += 1

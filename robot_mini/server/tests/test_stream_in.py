@@ -45,7 +45,7 @@ class FakeProvider:
     return_none = False
     seen = []
 
-    def reply(self, wav_bytes, device_id, wake_check=False, in_window=False):
+    def reply(self, wav_bytes, device_id, wake_check=False, in_window=False, talk_source=None):
         FakeProvider.seen.append(
             {"bytes": len(wav_bytes), "wake": wake_check, "window": in_window})
         time.sleep(FakeProvider.delay)

@@ -1,1 +1,1 @@
-Phan hoi nhanh hon: chot cau 0,32 giay, phat tieng ngay tu khoi dau, gui tieng theo doan 0,4 giay giu ket noi.
+Sua ngu sau dut diem: bao tat di la ngu sau that, khong day gia, bam BOOT moi day.

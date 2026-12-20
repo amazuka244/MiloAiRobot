@@ -68,7 +68,7 @@ def _cleanup_locked(now):
         del _sessions[d]
 
 
-def add_chunk(device_id, seq, pcm, wake_check=False, session_key=None):
+def add_chunk(device_id, seq, pcm, wake_check=False, session_key=None, talk_source=None):
     """Nhận một đoạn PCM. Trả (thông tin phiên, lỗi|None).
 
     seq 0 bắt đầu phiên mới (phiên cũ dở dang của robot bị bỏ).
@@ -98,6 +98,7 @@ def add_chunk(device_id, seq, pcm, wake_check=False, session_key=None):
                 "chunks": {},
                 "bytes": 0,
                 "wake_check": bool(wake_check),
+                "talk_source": talk_source if talk_source in ("button", "wake") else None,
                 "started_at": now,
                 "last_at": now,
                 "speech_ms": 0,
@@ -127,6 +128,14 @@ def add_chunk(device_id, seq, pcm, wake_check=False, session_key=None):
         session["last_chunk_at"] = now
         if wake_check:
             session["wake_check"] = True
+        # Nguon chi nhan khi nhat quan: chunk sau khac nguon -> bo
+        # danh dau button (khong de chunk tron lam gia BOOT).
+        if talk_source in ("button", "wake"):
+            if session.get("talk_source") is None:
+                session["talk_source"] = talk_source
+            elif session["talk_source"] != talk_source:
+                session["talk_source"] = "wake"
+                session["wake_check"] = True
         info = _info_locked(session, seq, vad, duplicate)
     return info, None
 
@@ -181,12 +190,12 @@ def finish(device_id):
         _cleanup_locked(now)
         session = _sessions.pop(device_id, None)
         if session is None:
-            return None, False, None, "khong co phien dang nhan"
+            return None, False, None, "khong co phien dang nhan", None
         seqs = sorted(session["chunks"])
         if seqs != list(range(len(seqs))):
             missing = [i for i in range(seqs[-1] + 1) if i not in session["chunks"]]
             return None, session["wake_check"], session["id"], \
-                f"thieu doan seq {missing}"
+                f"thieu doan seq {missing}", session.get("talk_source")
         pcm = b"".join(session["chunks"][i] for i in seqs)
         _last_metrics[device_id] = {
             "chunks": len(seqs),
@@ -197,7 +206,7 @@ def finish(device_id):
             "speech_ms": session["speech_ms"],
             "silence_ms": session["trailing_silence_ms"],
         }
-        return pcm, session["wake_check"], session["id"], None
+        return pcm, session["wake_check"], session["id"], None, session.get("talk_source")
 
 
 def cancel(device_id):

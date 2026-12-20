@@ -38,3 +38,5 @@ void talkCancelServerAsync();  // POST /talk/cancel qua queue gui
 int serverWavFetchAndPlay(const char* path, bool bargeIn = false);
 // Hoi server co nhac viec toi gio khong, co thi doc to.
 int reminderPollAndPlay();
+bool talkRobotSleeping();  // server bao dang ngu (X-Sleeping)
+bool talkDeepSleepPending();  // vua chao ngu xong, san sang ngu sau

@@ -21,6 +21,8 @@
 // ============================================================
 
 static unsigned long lastReplyMs = 0;  // cua so hoi thoai phia robot
+static bool robotSleeping = false;     // server bao dang ngu (X-Sleeping)
+static bool deepSleepPending = false;  // chao ngu phat tron, cho ngu sau
 
 // --- HTTP context: giu WiFiClientSecure song cung HTTPClient ---
 struct HttpCtx {
@@ -331,7 +333,11 @@ static int playReply(HttpCtx& ctx) {
   uint32_t rate = SAMPLE_RATE;
   int total = streamWavToQueue(ctx, rate, true);  // keu tu khoi dau
   ctx.http.end();
-  if (total < 0) { perfError("download_reply", playStop ? 2 : -1); return playStop ? 2 : -1; }
+  if (total < 0) {
+    perfError("download_reply", playStop ? 2 : -1);
+    if (robotSleeping) deepSleepPending = true;  // 2.9.6: loi tai van ngu sau
+    return playStop ? 2 : -1;
+  }
   perfReplyDownloaded(total + 44, max(streamTotal, 1));
   Serial.printf("[NET] Nhan tra loi %d byte PCM, %u Hz, %d cau\n",
                 total, rate, max(streamTotal, 1));
@@ -344,9 +350,11 @@ static int playReply(HttpCtx& ctx) {
   if (interrupted) {
     perfError("barge_in", 2);
     talkCancelServerAsync();  // huy hang TTS phia server
+    if (robotSleeping) deepSleepPending = true;  // 2.9.6: ngat loi van ngu sau
     return 2;
   }
   Serial.println("[XONG] Giu nut BOOT hoac goi Milu de noi tiep");
+  if (robotSleeping) deepSleepPending = true;  // chao ngu phat tron
   return 1;
 }
 
@@ -375,6 +383,33 @@ struct ChunkJob {
   int seq;          // -1 = lenh cancel server
   bool wakeCheck;
 };
+bool talkRobotSleeping() { return robotSleeping; }
+bool talkDeepSleepPending() { return deepSleepPending; }
+static void noteSleepingHeader(HttpCtx& ctx) {
+  String v = ctx.http.header("X-Sleeping");
+  Serial.printf("[NGU] X-Sleeping=%s\n", v.length() ? v.c_str() : "(thieu)");
+  if (v.length()) {
+    bool nowSleeping = v == "1";
+    bool robotSleepingWas = robotSleeping;
+    if (nowSleeping != robotSleeping)
+      Serial.println(nowSleeping ? "[NGU] Lenh ngu - chao xong vao ngu sau, bam BOOT moi day" : "[NGU] Da thuc day");
+    robotSleeping = nowSleeping;
+    // 2.9.6: dat co ngu sau NGAY khi server bao ngu, khong cho
+    // playReply di het duong thanh cong (ngat loi/loi tai tung lam
+    // mat co, robot thuc nghe tiep). Vong lap chinh chi vao ngu
+    // sau khi cau chao phat xong vi playReply chay dong bo truoc.
+    // Chi dat co khi vua chuyen thuc->ngu (lenh ngu). Dang ngu
+    // san ma nghe lom 204 thi khong dat lai, tranh vua day bang
+    // BOOT da ngu tiep.
+    // 2.9.7: MOI luot X-Sleeping=1 deu dat co ngu sau, khong chi
+    // chuyen thuc->ngu. Robot vua day gia (deep sleep loi) ma
+    // server van bao ngu thi ngu lai ngay sau luot 204, khong
+    // nghe/gui chunk tiep. Day that bang BOOT: server xoa trang
+    // thai ngu, header tra 0, co bi xoa o dong duoi.
+    if (nowSleeping) deepSleepPending = true;
+    if (!nowSleeping) deepSleepPending = false;
+  }
+}
 static QueueHandle_t sendQueue = nullptr;
 static TaskHandle_t sendTaskHandle = nullptr;
 static volatile uint32_t streamGen = 0;
@@ -412,10 +447,21 @@ static void sendTask(void*) {
       ctx.http.addHeader("Content-Type", "application/octet-stream");
       ctx.http.addHeader("X-Chunk-Seq", String(job.seq));
       ctx.http.addHeader("X-Stream-Session", String(job.gen));
+      ctx.http.addHeader("X-Talk-Source", job.wakeCheck ? "wake" : "button");
       if (job.wakeCheck) ctx.http.addHeader("X-Wake-Mode", "check");
+      const char* collect[] = {"X-Sleeping"};
+      ctx.http.collectHeaders(collect, 1);
       code = ctx.http.POST(
           (uint8_t*)(audioInBuffer() + job.startSample), job.samples * 2);
       ok = (code == 200);
+      // 2.9.7: server bao dang ngu ngay tu chunk dau -> dat co
+      // ngu sau + dung gui cac doan sau, khong spam chunk 8 giay.
+      if (ok && job.wakeCheck && ctx.http.header("X-Sleeping") == "1") {
+        robotSleeping = true;
+        deepSleepPending = true;
+        streamFailed = true;
+        Serial.println("[NGU] Chunk bao dang ngu - dung gui, vao ngu sau");
+      }
       ctx.http.end();
     }
     // Loi tam thoi (mang/5xx) thu lai nhanh 1 lan; loi fatal
@@ -513,14 +559,16 @@ int talkStreamFinish(int samples, bool wakeCheck) {
   ctx.http.addHeader("X-Chunk-Seq", String(fullChunks));
   ctx.http.addHeader("X-Stream-Session", String(streamGen));
   ctx.http.addHeader("X-Stream", "1");
+  ctx.http.addHeader("X-Talk-Source", wakeCheck ? "wake" : "button");
   if (wakeCheck) ctx.http.addHeader("X-Wake-Mode", "check");
-  const char* collect[] = {"X-Volume-Level", "X-Stream-Id", "X-Stream-Total"};
-  ctx.http.collectHeaders(collect, 3);
+  const char* collect[] = {"X-Volume-Level", "X-Stream-Id", "X-Stream-Total", "X-Sleeping"};
+  ctx.http.collectHeaders(collect, 4);
   Serial.printf("[NET] Chot cau %.1f giay (%d doan da gui truoc, duoi %d mau)\n",
                 samples / (float)SAMPLE_RATE, fullChunks, tailSamples);
   int code = ctx.http.POST((uint8_t*)(audioInBuffer() + tailStart),
                            tailSamples * 2);
   perfReplyHeaders(code);
+  noteSleepingHeader(ctx);
   if (code == 204) {
     ctx.http.end();
     Serial.println("[MILU] Server im lang - khong goi ten, nghe tiep");
@@ -568,15 +616,17 @@ int talkSendAndPlay(int samples, bool wakeCheck) {
   if (!ctx.begin("/talk", 60000)) { free(wav); return -1; }
   ctx.http.addHeader("Content-Type", "audio/wav");
   ctx.authHeaders();
+  ctx.http.addHeader("X-Talk-Source", wakeCheck ? "wake" : "button");
   if (wakeCheck) ctx.http.addHeader("X-Wake-Mode", "check");
   ctx.http.addHeader("X-Stream", "1");  // phat theo dong tung cau
-  const char* collect[] = {"X-Volume-Level", "X-Stream-Id", "X-Stream-Total"};
-  ctx.http.collectHeaders(collect, 3);
+  const char* collect[] = {"X-Volume-Level", "X-Stream-Id", "X-Stream-Total", "X-Sleeping"};
+  ctx.http.collectHeaders(collect, 4);
   perfFinishStart("/talk");
   Serial.printf("[NET] Gui %d mau (%.1f giay) len server...\n",
                 samples, samples / (float)SAMPLE_RATE);
   int code = ctx.http.POST(wav, 44 + dataBytes);
   free(wav);
+  noteSleepingHeader(ctx);
   if (code == 204) {
     ctx.http.end();
     Serial.println("[MILU] Server im lang - khong goi ten, nghe tiep");

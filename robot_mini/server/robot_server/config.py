@@ -99,7 +99,7 @@ DEVICES_PATH = os.path.join(DATA_DIR, "devices.json")
 BRAIN_DB_PATH = os.path.join(DATA_DIR, "brain.db")
 BRAIN_RULES_PATH = os.path.join(HERE, "brain_rules.json")
 
-SERVER_VERSION = "1.3.17"
+SERVER_VERSION = "1.3.20"
 # Log do thong so tam thoi moi luot ([DO]); on dinh dat PERF_LOG=0.
 PERF_LOG = ENV.get("PERF_LOG", "1").strip().lower() not in ("0", "false", "no", "off")
 # PayPal (ban goi cuoc): tao app tai developer.paypal.com, dien vao .env.

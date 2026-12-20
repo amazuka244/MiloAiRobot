@@ -7,7 +7,7 @@
 // ============================================================
 #pragma once
 
-#define FIRMWARE_VERSION "2.9.3"   // tăng số này mỗi lần ra bản mới
+#define FIRMWARE_VERSION "2.9.7"   // tăng số này mỗi lần ra bản mới
 
 // --- Micro INMP441 (cấp 3.3V, tuyệt đối không 5V) ---
 #define PIN_MIC_WS   4    // WS  -> GPIO4
@@ -59,15 +59,21 @@ static const char* SERVER_ROOT_CA = "";  // vd "-----BEGIN CERTIFICATE-----\n...
 #define WAKE_FLOOR_MAX     900    // tran nen on: TV keo nen len cao thi nguong van <= ~1300
 #define WAKE_START_MULT    1.45f  // nguong bat dau = max(350, nen x 1.45), truoc la x2.0 qua cao
 #define WAKE_SILENCE_MS    450    // im lang mo ho/on: giu 0,45s chong cat cau
-#define WAKE_SILENCE_FAST_MS 320  // RMS tut ro duoi nen x1.25: chot nhanh 0,32s (2.9.3)
+#define WAKE_SILENCE_FAST_MS 320  // RMS tut ro duoi nen x1.25: chot nhanh 0,32s (2.9.4)
 #define WAKE_MIN_MS        400    // cau ngan hon muc nay coi la nhieu, bo qua
-#define FEATURE_MOTOR   0   // bật khi đã lắp DRV8833 + motor
+#define FEATURE_MOTOR   0
+// --- Ngu sau tiet kiem pin (2.9.5) ---
+// 1 = bao "di ngu di" xong tat Wi-Fi/micro, ESP32-S3 deep sleep,
+//     chi bam BOOT moi day. DANH DOI: dang ngu sau goi ten "Milu"
+//     KHONG day duoc. 0 = ngu nhe nhu cu (nghe lien tuc, goi ten
+//     day duoc nhung ton pin: micro+Wi-Fi ~0,5-1W).
+#define FEATURE_DEEP_SLEEP 1
 
 // --- Gui tieng theo doan + ngat loi (2.9.0) ---
 // Trong luc ghi, task gui rieng (core 0) POST tung doan PCM 0,5s len
 // /talk/chunk qua queue; dut tieng goi /talk/finish. Loi chunk thi lui
 // /talk tron cau nhu cu. Dang phat ma bam BOOT: dung phat + cancel server.
-#define STREAM_CHUNK_SAMPLES 6400   // 0,4 giay o 16kHz (2.9.3)
+#define STREAM_CHUNK_SAMPLES 6400   // 0,4 giay o 16kHz (2.9.4)
 // Ngat loi bang giong noi: MAC DINH TAT. Chua co AEC (khu vong loa)
 // nen micro nghe tieng loa cua chinh robot, bat len de tu ngat loi
 // nham. Chi bat sau khi do tren bo that tieng loa vao micro o muc nao

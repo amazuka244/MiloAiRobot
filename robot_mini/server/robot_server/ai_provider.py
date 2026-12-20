@@ -31,14 +31,23 @@ import wave
 
 from . import brain, config, perf, skills, tts, wake
 
-MAX_REPLY_CHARS = 160        # 1-2 câu ngắn: LLM sinh ít chữ + TTS đọc nhanh hơn
+MAX_REPLY_CHARS = 260        # 2-3 câu: trả lời + tự nói tiếp bước cụ thể (1.3.19)
 MAX_LONG_CHARS = 1200        # hát/kể chuyện
 LAST_VOLUME = {}             # device_id -> mức âm lượng vừa chỉnh (http đọc)
 STREAM_DEVICES = set()       # robot xin phat theo dong (header X-Stream)
 LAST_STREAM = {}             # device_id -> (stream_id, tong so cau)
 GROQ_COOLDOWN_UNTIL = 0.0    # moc thoi gian Groq het han muc (429)
 _groq_lock = threading.Lock()
-SLEEPING = set()  # device dang ngu: chi BOOT/goi ten ro moi danh thuc
+SLEEPING = set()  # device dang ngu: chi BOOT ro/goi ten ro moi danh thuc
+
+def is_sleeping(device_id):
+    return device_id in SLEEPING
+
+def _explicit_name(user_text):
+    low = skills._norm(user_text).replace("-", " ")
+    squashed = low.replace(" ", "")
+    aliases = {skills._norm(config.WAKE_NAME).replace(" ", ""), "milu", "milo"}
+    return any(a and a in squashed for a in aliases)
 
 
 class GroqRateLimited(RuntimeError):
@@ -121,6 +130,37 @@ def _shorten(text, limit=MAX_REPLY_CHARS):
     return cut.rsplit(" ", 1)[0] + "."
 
 
+# Câu hỏi lại trống bị cấm (Richard 20/12: "trả lời phải tự nói
+# tiếp luôn, không phải hỏi lại nữa"). AI lỡ kết thúc bằng kiểu
+# này thì chốt chặn cứng cắt bỏ, giữ phần nội dung thật.
+_EMPTY_ASKBACK = (
+    "can em giup gi", "giup gi nua", "giup duoc gi", "can gi nua khong",
+    "muon em lam gi", "muon gi a", "noi gi voi em", "chu de nao",
+    "can em lam gi", "em giup gi duoc", "co gi can em",
+)
+
+
+def _strip_empty_askback(text):
+    """Cắt câu hỏi lại trống ở cuối câu trả lời.
+
+    Còn nội dung thật phía trước -> giữ nội dung, bỏ câu hỏi trống.
+    Cả câu trả lời chỉ là hỏi trống -> thay bằng câu mời nói tiếp
+    mạch đang dở, không hỏi ngược người dùng muốn gì.
+    """
+    sentences = [s.strip() for s in
+                 re.split(r"(?<=[.!?])\s+", str(text or "").strip()) if s.strip()]
+    if not sentences:
+        return text
+    last = skills._norm(sentences[-1])
+    if not any(k in last for k in _EMPTY_ASKBACK):
+        return text
+    print(f"[TINH CACH] Cat cau hoi lai trong: {sentences[-1]!r}")
+    kept = " ".join(sentences[:-1]).strip()
+    if kept:
+        return kept
+    return "Dạ, em nghe rõ rồi, anh cứ nói tiếp đi, em đang theo đây ạ."
+
+
 def _wake_prompt():
     return (
         f'\nQUAN TRỌNG — KIỂM TRA GỌI TÊN: Tên của bạn là "{config.WAKE_NAME}". '
@@ -134,18 +174,37 @@ def _wake_prompt():
 
 
 def _finish(provider_name, device_id, text, user_text, learned,
-            wake_check, in_window, wake_flag, started):
+            wake_check, in_window, wake_flag, started, talk_source=None):
     """Chốt một lượt: gọi tên -> kỹ năng -> học -> đọc tiếng."""
     if wake_flag:
         _nghe_nhan = "goi ten"
     elif in_window:
         _nghe_nhan = "trong cua so hoi thoai"
+    elif talk_source == "button":
+        _nghe_nhan = "bam nut"
     elif wake_check:
         _nghe_nhan = "khong goi ten"
     else:
-        _nghe_nhan = "bam nut"
+        _nghe_nhan = "khong ro nguon"
     if user_text or provider_name != "groq":
         print(f'[NGHE] Robot {device_id} - "{user_text}" [{_nghe_nhan}]')
+    # Dang ngu: cua so hoi thoai KHONG co tac dung. Chi nguon nut
+    # ro rang (X-Talk-Source: button, firmware chi gui sau khi giu
+    # BOOT ghi >=0,5s) hoac transcript chua ten ro moi danh thuc.
+    # Khong suy BOOT tu wake_check=False (loi 20/12: cau chao ngu
+    # mo lai cua so -> luot sau wake_check bi tat -> bao bam BOOT).
+    if device_id in SLEEPING:
+        if talk_source == "button":
+            SLEEPING.discard(device_id)
+            print(f"[NGU] Robot {device_id} - bam BOOT ro, thuc day")
+        elif _explicit_name(user_text):
+            SLEEPING.discard(device_id)
+            wake_flag = True
+            print(f"[NGU] Robot {device_id} - goi ten ro, thuc day")
+        else:
+            print(f"[NGU] Robot {device_id} - dang ngu, im lang "
+                  f"(nguon={talk_source or 'khong ro'}): {user_text!r}")
+            return None
     if wake_check and not in_window and not wake_flag:
         print(f"[WAKE] Robot {device_id} - khong goi ten "
               f"{config.WAKE_NAME}, im lang (nghe duoc: {user_text!r})")
@@ -156,22 +215,11 @@ def _finish(provider_name, device_id, text, user_text, learned,
         print(f"[LOC RAC] Robot {device_id} - cau tivi/quang cao, "
               f"im lang khong hoc: {user_text!r}")
         return None
-    # --- Lenh ngu / danh thuc ---
     low = skills._norm(user_text)
-    if device_id in SLEEPING:
-        if not wake_check:
-            SLEEPING.discard(device_id)
-            print(f"[NGU] Robot {device_id} - bam BOOT, thuc day")
-        elif wake_flag:
-            SLEEPING.discard(device_id)
-            print(f"[NGU] Robot {device_id} - goi ten ro, thuc day")
-        else:
-            print(f"[NGU] Robot {device_id} - dang ngu, im lang: {user_text!r}")
-            return None
-    if any(k in low for k in ("di ngu di", "ngu di", "tat di", "di ngu nhe", "ngu ngon")):
+    if any(k in low for k in ("di ngu di", "ngu di", "tat di", "di ngu nhe", "ngu ngon", "di ngu", "tat may", "ngu thoi", "tat robot")):
         SLEEPING.add(device_id)
         wake.close(device_id)
-        text = "Dạ, em đi ngủ đây. Anh gọi tên hoặc bấm nút là em dậy nhé."
+        text = "Dạ, em đi ngủ đây. Anh bấm nút là em dậy nhé."
         print(f"[NGU] Robot {device_id} - lenh ngu, chao roi tat nghe")
         brain.note_history(device_id, "user", user_text)
         brain.note_history(device_id, "robot", text)
@@ -198,8 +246,10 @@ def _finish(provider_name, device_id, text, user_text, learned,
               f"({_hour}h): {text!r}")
         text = (f"Dạ, đang là {skills.daypart(_hour)} "
                 f"{_hour} giờ, em vẫn thức đây ạ.")
+    if not long_form:
+        text = _strip_empty_askback(text)
     if brain.is_junk(text):
-        text = "Dạ, em nghe đây. Anh cần em giúp gì ạ?"
+        text = "Dạ, em nghe rõ rồi, anh cứ nói tiếp đi, em đang theo đây ạ."
     elif not long_form and text and brain._norm_text(text) == \
             brain._norm_text(brain.last_robot_reply(device_id)):
         # Chong lap: trung cau vua noi thi doi cach dap
@@ -209,7 +259,7 @@ def _finish(provider_name, device_id, text, user_text, learned,
     print(f"[AI] Robot {device_id} - tra loi: {text}")
     # Chi hoc khi noi truc tiep: bam BOOT (khong wake_check), trong
     # cua so hoi thoai, hoac vua goi ten. Nghe lom khong hoc.
-    direct = (not wake_check) or in_window or wake_flag
+    direct = talk_source == "button" or in_window or wake_flag
     if user_text:
         brain.note_history(device_id, "user", user_text)
         if direct:
@@ -266,7 +316,13 @@ def _is_complex(text):
 class EchoProvider:
     name = "echo"
 
-    def reply(self, wav_bytes, device_id, wake_check=False, in_window=False):
+    def reply(self, wav_bytes, device_id, wake_check=False, in_window=False, talk_source=None):
+        if device_id in SLEEPING:
+            if talk_source != "button":
+                print(f"[NGU] Robot {device_id} - dang ngu (echo), im lang")
+                return None
+            SLEEPING.discard(device_id)
+            print(f"[NGU] Robot {device_id} - bam BOOT ro, thuc day")
         if wake_check and not in_window:
             print(f"[WAKE] Robot {device_id} - echo khong nghe ten, bo qua")
             return None
@@ -283,7 +339,7 @@ class EchoProvider:
 class GeminiProvider:
     name = "gemini"
 
-    def reply(self, wav_bytes, device_id, wake_check=False, in_window=False):
+    def reply(self, wav_bytes, device_id, wake_check=False, in_window=False, talk_source=None):
         started = time.time()
         perf.set_provider(device_id, self.name)
         perf.mark(device_id, "stt_start")
@@ -323,7 +379,7 @@ class GeminiProvider:
         text, user_text, learned = brain.parse_ai_reply(raw)
         return _finish(self.name, device_id, text, user_text, learned,
                        wake_check, in_window, _parse_wake(raw, user_text),
-                       started)
+                       started, talk_source)
 
 
 _groq_conn = None
@@ -498,7 +554,7 @@ class GroqProvider:
             f"multipart/form-data; boundary={boundary}")
         return str(result.get("text", "")).strip()
 
-    def reply(self, wav_bytes, device_id, wake_check=False, in_window=False):
+    def reply(self, wav_bytes, device_id, wake_check=False, in_window=False, talk_source=None):
         started = time.time()
         perf.set_provider(device_id, self.name)
         perf.mark(device_id, "stt_start")
@@ -512,13 +568,13 @@ class GroqProvider:
                 return None
             return _finish(self.name, device_id,
                            "Tớ chưa nghe rõ, bạn nói lại nhé.", "", [],
-                           wake_check, in_window, True, started)
+                           wake_check, in_window, True, started, talk_source)
         # Kỹ năng thật xử lý ngay từ chữ nghe được, khỏi tốn lượt LLM
         intent = skills.detect_intent(user_text)
         wake_flag = _parse_wake("", user_text)
-        if intent and (not wake_check or in_window or wake_flag):
+        if intent and (talk_source == "button" or in_window or wake_flag):
             return _finish(self.name, device_id, "", user_text, [],
-                           wake_check, in_window, wake_flag, started)
+                           wake_check, in_window, wake_flag, started, talk_source)
         prompt = brain.system_prompt(device_id)
         prompt += "\n" + skills.realtime_context()
         # Kiem tra goi ten bang khop chu tren transcript Whisper
@@ -555,7 +611,7 @@ class GroqProvider:
         text, _ignored, learned = brain.parse_ai_reply(raw)
         return _finish(self.name, device_id, text, user_text, learned,
                        wake_check, in_window, _parse_wake(raw, user_text),
-                       started)
+                       started, talk_source)
 
 
 
@@ -588,7 +644,7 @@ class MetaProvider:
             raise RuntimeError(f"Meta HTTP {e.code}: {body}") from None
         return data["choices"][0]["message"]["content"].strip()
 
-    def reply(self, wav_bytes, device_id, wake_check=False, in_window=False):
+    def reply(self, wav_bytes, device_id, wake_check=False, in_window=False, talk_source=None):
         started = time.time()
         perf.set_provider(device_id, self.name)
         perf.mark(device_id, "stt_start")
@@ -605,12 +661,12 @@ class MetaProvider:
                     return None
                 return _finish(self.name, device_id,
                                "Tớ chưa nghe rõ, bạn nói lại nhé.", "", [],
-                               wake_check, in_window, True, started)
+                               wake_check, in_window, True, started, talk_source)
             wake_flag = _parse_wake("", user_text)
             intent = skills.detect_intent(user_text)
-            if intent and (not wake_check or in_window or wake_flag):
+            if intent and (talk_source == "button" or in_window or wake_flag):
                 return _finish(self.name, device_id, "", user_text, [],
-                               wake_check, in_window, wake_flag, started)
+                               wake_check, in_window, wake_flag, started, talk_source)
             content = user_text
         else:
             if wake_check and not in_window:
@@ -631,7 +687,7 @@ class MetaProvider:
         text, heard, learned = brain.parse_ai_reply(raw)
         return _finish(self.name, device_id, text, user_text or heard,
                        learned, wake_check, in_window,
-                       _parse_wake(raw, user_text or heard), started)
+                       _parse_wake(raw, user_text or heard), started, talk_source)
 
 
 class AutoProvider:
@@ -650,7 +706,7 @@ class AutoProvider:
             self.chain.append(EchoProvider())
         self.name = "+".join(p.name for p in self.chain)
 
-    def reply(self, wav_bytes, device_id, wake_check=False, in_window=False):
+    def reply(self, wav_bytes, device_id, wake_check=False, in_window=False, talk_source=None):
         last_error = None
         for provider in self.chain:
             if provider.name == "groq" and len(self.chain) > 1 and _groq_cooldown_left() > 0:
@@ -658,7 +714,8 @@ class AutoProvider:
             try:
                 return provider.reply(wav_bytes, device_id,
                                       wake_check=wake_check,
-                                      in_window=in_window)
+                                      in_window=in_window,
+                                      talk_source=talk_source)
             except Exception as e:
                 last_error = e
                 perf.error(device_id, provider.name, type(e).__name__)

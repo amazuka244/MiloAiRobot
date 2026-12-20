@@ -6,7 +6,13 @@ static LedState state = LED_READY;
 static unsigned long lastToggle = 0;
 static bool on = false;
 
-void ledEyeSetState(LedState s) { state = s; }
+void ledEyeSetState(LedState s) {
+  state = s;
+  if (s == LED_OFF) {
+    pinMode(PIN_LED_LEFT, OUTPUT); pinMode(PIN_LED_RIGHT, OUTPUT);
+    digitalWrite(PIN_LED_LEFT, LOW); digitalWrite(PIN_LED_RIGHT, LOW); on = false;
+  }
+}
 
 static void ledBegin() {
   pinMode(PIN_LED_LEFT, OUTPUT);
@@ -17,6 +23,10 @@ static void ledBegin() {
 }
 
 static void ledLoop() {
+  if (state == LED_OFF) {  // ngu sau: tat mat LED tiet kiem pin
+    if (on) { digitalWrite(PIN_LED_LEFT, LOW); digitalWrite(PIN_LED_RIGHT, LOW); on = false; }
+    return;
+  }
   unsigned long interval = (state == LED_READY) ? 0
                          : (state == LED_LISTENING) ? 150 : 500;
   if (interval == 0) {

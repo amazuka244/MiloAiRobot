@@ -20,7 +20,7 @@ def ck(name, cond):
     if cond: passed += 1; print(f"  PASS {name}")
     else: failed += 1; print(f"  FAIL {name}")
 
-ck('version 1.3.15', config.SERVER_VERSION == '1.3.17')
+ck('version 1.3.15', config.SERVER_VERSION == '1.3.20')
 
 # handle_error: loi dong ket noi -> 1 dong, khong traceback
 srv = http_api.QuietServer(('127.0.0.1', 0), http_api.Handler)
@@ -32,7 +32,7 @@ for exc in (ConnectionResetError(10054, 'reset'), BrokenPipeError(),
         raise exc
     except Exception:
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-            srv.handle_error(None, ('192.168.1.18', 55098))
+            srv.handle_error(None, ('192.168.1.x', 55098))
     out = buf.getvalue()
     ck(f'{type(exc).__name__} mot dong gon',
        out.count('\n') == 1 and 'Traceback' not in out and '[NET]' in out)

@@ -81,7 +81,7 @@ ai_provider.tts.gemini_call = lambda model, payload: {"candidates": [
         "learned": [{"key": "lich_uong_thuoc", "value": "7 giờ sáng"}]},
         ensure_ascii=False)}]}}]}
 spoken.clear()
-out = ai_provider.GeminiProvider().reply(WAV, DEV)
+out = ai_provider.GeminiProvider().reply(WAV, DEV, talk_source="button")
 check("dat nhac viec qua hoi thoai, robot xac nhan",
       out[:4] == b"RIFF" and "Đã nhớ rồi" in spoken[-1]
       and "uống thuốc" in spoken[-1])
@@ -103,7 +103,7 @@ for ask, marker in (("Milu hát đi", "La la la"),
             {"reply": "ngắn", "user_text": ask, "learned": []},
             ensure_ascii=False)}]}}]}
     spoken.clear()
-    out = ai_provider.GeminiProvider().reply(WAV, DEV)
+    out = ai_provider.GeminiProvider().reply(WAV, DEV, talk_source="button")
     check(f"ky nang: {ask}", out[:4] == b"RIFF" and marker in spoken[-1])
 
 # 4) Giờ / thời tiết / tin thật
@@ -126,7 +126,7 @@ ai_provider.tts.gemini_call = lambda model, payload: {"candidates": [
         {"reply": long_reply, "user_text": "kể về vũ trụ", "learned": []},
         ensure_ascii=False)}]}}]}
 spoken.clear()
-ai_provider.GeminiProvider().reply(WAV, DEV)
+ai_provider.GeminiProvider().reply(WAV, DEV, talk_source="button")
 check("tra loi thuong bi cat ngan <=320 ky tu", len(spoken[-1]) <= 320)
 
 # 6) Combo Groq: Whisper + LLM stub, kỹ năng khỏi tốn lượt LLM
@@ -202,7 +202,7 @@ ai_provider.tts.gemini_call = lambda model, payload: {"candidates": [
         {"reply": "ok", "user_text": "to lên", "learned": []},
         ensure_ascii=False)}]}}]}
 spoken.clear()
-ai_provider.GeminiProvider().reply(WAV, DEV)
+ai_provider.GeminiProvider().reply(WAV, DEV, talk_source="button")
 check("lenh to len: xac nhan muc moi + header cho firmware",
       "Âm lượng mức 10" in spoken[-1]
       and ai_provider.LAST_VOLUME.get(DEV) == 10)

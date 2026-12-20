@@ -12,7 +12,7 @@ def ck(name, cond):
         f += 1
         print("FAIL", name)
 
-ck("version 1.3.16", config.SERVER_VERSION == "1.3.17")
+ck("version 1.3.16", config.SERVER_VERSION == "1.3.20")
 ck("meta trong PROVIDERS", "meta" in ai_provider.PROVIDERS)
 ck("model meta mac dinh", config.META_MODEL == "muse-spark-1.3")
 ck("base url meta", config.META_BASE_URL == "https://api.meta.ai/v1")

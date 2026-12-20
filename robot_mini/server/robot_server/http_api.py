@@ -22,7 +22,7 @@ import struct
 from urllib.parse import urlparse, parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (brain, config, devices, ota, paypal, perf, sales, skills,
+from . import (ai_provider, brain, config, devices, ota, paypal, perf, sales, skills,
                stream_in, tts, wake, web)
 from .ai_provider import get_provider, LAST_VOLUME, STREAM_DEVICES, LAST_STREAM
 
@@ -50,11 +50,13 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
-    def send_json(self, code, obj):
+    def send_json(self, code, obj, headers=None):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
 
@@ -120,8 +122,12 @@ class Handler(BaseHTTPRequestHandler):
             return None, None
         return device_id, token
 
+    def talk_source_header(self):
+        src = self.headers.get("X-Talk-Source", "").strip().lower()
+        return src if src in ("button", "wake") else None
+
     def handle_talk_wav(self, device_id, wav_bytes, wake_check,
-                        session_id=None, source="/talk"):
+                        session_id=None, source="/talk", talk_source=None):
         """Xử lý một câu trọn vẹn — dùng chung /talk và /talk/finish.
 
         quota/rate/wake/204/phát theo dòng y hệt nhau ở hai đường.
@@ -142,7 +148,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(reply)))
             self.end_headers(); self.wfile.write(reply)
             perf.finish(device_id, f"quota:{quota_reason}", len(reply)); return
-        in_window = wake.in_window(device_id)
+        sleeping = ai_provider.is_sleeping(device_id)
+        # Dang ngu thi cua so hoi thoai vo hieu + bat kiem tra ten:
+        # chi BOOT ro/goi ten ro moi day (sua loi bao bam BOOT sai).
+        in_window = wake.in_window(device_id) and not sleeping
+        if sleeping:
+            wake_check = talk_source != "button"
         # Luot goi ten bi bo qua (204) khong tinh gioi han: chi xem con
         # luot khong, duoc tra loi that moi tinh 1 luot.
         if not devices.rate_limit_ok(device_id, count=not wake_check):
@@ -161,7 +172,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             try:
                 reply = PROVIDER.reply(wav_bytes, device_id,
-                                       wake_check=wake_check and not in_window, in_window=in_window)  # 1.3.14: trong cua so bo kiem tra ten
+                                       wake_check=wake_check and not in_window,
+                                       in_window=in_window,
+                                       talk_source=talk_source)
             except Exception as e:
                 perf.error(device_id, "ai_all_failed", type(e).__name__)
                 # Mọi nhà cung cấp AI lỗi: nói câu cơ bản (TTS edge miễn phí
@@ -199,6 +212,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Khong goi ten + ngoai cua so hoi thoai: im lang, khong ton TTS
                 self.send_response(204)
                 self.send_header("Content-Length", "0")
+                self.send_header("X-Sleeping", "1" if ai_provider.is_sleeping(device_id) else "0")
                 self.end_headers()
                 perf.finish(device_id, "silent_204")
                 return
@@ -207,7 +221,10 @@ class Handler(BaseHTTPRequestHandler):
                 devices.rate_limit_ok(device_id)  # duoc tra loi that: tinh 1 luot
             devices.note_talk(device_id)
             sales.quota_consume(device_id)
-            wake.touch(device_id)  # mo/gia han cua so hoi thoai
+            if ai_provider.is_sleeping(device_id):
+                wake.close(device_id)  # chao ngu xong dong cua so, khong mo lai
+            else:
+                wake.touch(device_id)  # mo/gia han cua so hoi thoai
 
             self.send_response(200)
             self.send_header("Content-Type", "audio/wav")
@@ -219,6 +236,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("X-Stream-Id", stream[0])
                 self.send_header("X-Stream-Total", str(stream[1]))
             self.send_header("Content-Length", str(len(reply)))
+            self.send_header("X-Sleeping", "1" if ai_provider.is_sleeping(device_id) else "0")
             self.end_headers()
             self.wfile.write(reply)
             print(f"[GUI] Robot {device_id} - da gui tra loi {len(reply)} byte")
@@ -562,7 +580,8 @@ class Handler(BaseHTTPRequestHandler):
                 pcm = body[44:] if body[:4] == b"RIFF" else body
                 info, err = stream_in.add_chunk(
                     device_id, seq, pcm, wake_check=wake_check,
-                    session_key=self.headers.get("X-Stream-Session", "").strip() or None)
+                    session_key=self.headers.get("X-Stream-Session", "").strip() or None,
+                    talk_source=self.talk_source_header())
                 if err:
                     if config.PERF_LOG:
                         print(f"[DO] robot={device_id} source=/talk/chunk outcome=error errors=1 last_error=chunk:{err}", flush=True)
@@ -572,8 +591,13 @@ class Handler(BaseHTTPRequestHandler):
                       f"{len(pcm)} byte RMS {vad['rms']} "
                       f"speech {vad['speech_ms']}ms "
                       f"silence {vad['silence_ms']}ms"
+                      + (" [trung seq - bo qua]" if info.get("duplicate") else "")
                       + (" [goi y chot cau]" if vad["endpoint_suggested"] else ""))
-                self.send_json(200, info)
+                # 1.3.20: chunk cung bao X-Sleeping de robot dang
+                # ngu dung gui ngay tu doan dau, khong cho finish 8s.
+                sleeping = ai_provider.is_sleeping(device_id)
+                self.send_json(200, {**info, "sleeping": sleeping},
+                               headers={"X-Sleeping": "1" if sleeping else "0"})
                 return
             # /talk/finish: body tuy chon la doan PCM cuoi (kem X-Chunk-Seq)
             # de tiet kiem mot vong mang; khong body thi chot phien da nhan.
@@ -587,10 +611,11 @@ class Handler(BaseHTTPRequestHandler):
                 pcm_tail = body[44:] if body[:4] == b"RIFF" else body
                 _, err = stream_in.add_chunk(
                     device_id, seq, pcm_tail, wake_check=wake_check,
-                    session_key=self.headers.get("X-Stream-Session", "").strip() or None)
+                    session_key=self.headers.get("X-Stream-Session", "").strip() or None,
+                    talk_source=self.talk_source_header())
                 if err:
                     self.send_json(400, {"error": err}); return
-            pcm, session_wake, session_id, err = stream_in.finish(device_id)
+            pcm, session_wake, session_id, err, session_source = stream_in.finish(device_id)
             if err:
                 # 404 khong co phien / 409 thieu doan: firmware lui /talk
                 code = 404 if pcm is None and session_id is None else 409
@@ -600,9 +625,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(code, {"error": err})
                 return
             wav_bytes = tts.pcm_to_wav(pcm, stream_in.SAMPLE_RATE)
+            # Nguon nut chi tin khi ca phien chunk + finish deu button;
+            # lech nguon thi ha xuong wake (chong gia BOOT).
+            finish_source = self.talk_source_header()
+            talk_source = ("button" if finish_source == "button"
+                           and session_source == "button" else
+                           finish_source or session_source)
+            if talk_source == "button" and session_source not in (None, "button"):
+                talk_source = "wake"
             self.handle_talk_wav(device_id, wav_bytes,
                                  wake_check or session_wake,
-                                 session_id=session_id, source="/talk/finish")
+                                 session_id=session_id, source="/talk/finish",
+                                 talk_source=talk_source)
             return
 
         if self.path != "/talk":
@@ -618,4 +652,5 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(401, {"error": "Robot chua dang ky hoac sai token"})
             return
         wake_check = self.headers.get("X-Wake-Mode", "").strip().lower() == "check"
-        self.handle_talk_wav(device_id, wav_bytes, wake_check, source="/talk")
+        self.handle_talk_wav(device_id, wav_bytes, wake_check, source="/talk",
+                             talk_source=self.talk_source_header())

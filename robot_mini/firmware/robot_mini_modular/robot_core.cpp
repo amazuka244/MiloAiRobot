@@ -11,6 +11,7 @@
 #include "led_eye.h"
 #include "offline_fallback.h"
 #include "perf_log.h"
+#include "deep_sleep.h"
 #include <esp_heap_caps.h>
 
 void robotCoreBegin(ModuleRegistry& modules) {
@@ -31,8 +32,11 @@ void robotCoreBegin(ModuleRegistry& modules) {
 
   modules.beginAll();
 
+  if (deepSleepWokeByButton())
+    Serial.println("[NGU SAU] Bam BOOT danh thuc - goi Milu hoac giu BOOT noi");
   // Giữ BOOT ngay lúc bật nguồn đủ 3 giây = xóa cấu hình, vào chế độ cài đặt
-  if (buttonWipeRequested()) {
+  // (tru khi vua day tu ngu sau bang BOOT: giu nut khong duoc xoa cau hinh)
+  if (!deepSleepWokeByButton() && buttonWipeRequested()) {
     Serial.println("[CAI DAT] Da xoa cau hinh cu");
     configWipe();
     otaMarkValidIfPending();  // loi cau hinh khong phai loi firmware
@@ -108,8 +112,14 @@ static bool buttonTalkOnce() {
 }
 
 void robotCoreLoop(ModuleRegistry& modules) {
+#if FEATURE_DEEP_SLEEP
+  if (talkDeepSleepPending() && !buttonHeld()) deepSleepEnter();
+#endif
   otaLoop();
   modules.loopAll();
+#if FEATURE_DEEP_SLEEP
+  if (talkDeepSleepPending() && !buttonHeld()) deepSleepEnter();
+#endif
   if (buttonHeld()) {
     delay(20);  // chống dội nút (2.9.3: 50->20ms)
     if (buttonHeld()) {

@@ -10,6 +10,6 @@
 #pragma once
 #include "module_registry.h"
 
-enum LedState { LED_READY, LED_LISTENING, LED_THINKING };
+enum LedState { LED_READY, LED_LISTENING, LED_THINKING, LED_OFF };
 void ledEyeSetState(LedState s);
 extern const RobotModule ledEyeModule;

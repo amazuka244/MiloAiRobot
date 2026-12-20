@@ -17,6 +17,7 @@ static void wakeBegin() {
 
 static void wakeLoop() {
 #if FEATURE_WAKE_LISTEN
+  if (talkDeepSleepPending()) return;  // 2.9.6: cho ngu sau, khong nghe nua
   if (buttonHeld()) return;              // nut BOOT uu tien
   if (!offlineOnline()) return;          // mat mang thi khong gui kiem tra duoc
   if (millis() < cooldownUntil) return;
@@ -24,7 +25,11 @@ static void wakeLoop() {
   // duoc gui khi VAD da bat dau cau (tieng on luc ranh khong gui).
   perfBegin("wake");
   talkStreamBegin(true);
-  int samples = audioInListenSentence(WAKE_VAD_THRESHOLD, WAKE_SILENCE_MS);
+  // Dang ngu: van nghe de bat goi ten, nhung nguong cao hon (noi
+  // ro/gan moi gui kiem tra ten); server im lang neu khong co ten.
+  int samples = audioInListenSentence(
+      talkRobotSleeping() ? WAKE_VAD_THRESHOLD * 2 : WAKE_VAD_THRESHOLD,
+      WAKE_SILENCE_MS);
   if (samples == -2) {  // ranh 20 giay: hoi server nhac viec toi gio
     perfAbort("idle_timeout");
     talkStreamAbort();
@@ -37,6 +42,11 @@ static void wakeLoop() {
     delay(20);
     return;
   }
+  if (talkDeepSleepPending()) {  // 2.9.7: dang ngu, khong finish
+    perfAbort("deep_sleep_pending");
+    talkStreamAbort();
+    return;
+  }
   ledEyeSetState(LED_THINKING);
   int result = talkStreamFinish(samples, true);
   if (result == -2) result = talkSendAndPlay(samples, true);  // lui tron cau
@@ -44,7 +54,7 @@ static void wakeLoop() {
   ledEyeSetState(LED_READY);
   // Ke ca ngat loi (2): cho tieng loa tat han; nut BOOT dang giu thi
   // robot_core xu ly ghi cau moi ngay sau do.
-  if (result == 1 || result == 2) cooldownUntil = millis() + 400;
+  if (result == 1 || result == 2 || talkRobotSleeping()) cooldownUntil = millis() + 400;
 #endif
 }
 
